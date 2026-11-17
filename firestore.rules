@@ -1,0 +1,64 @@
+rules_version = '2';
+
+// UniPool Firestore security rules.
+// Firebase Console > Firestore Database > Rules mein paste karke "Publish" karein.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // users/{uid}: har logged-in user profiles dekh sakta hai,
+    // lekin sirf apna profile bana/badal sakta hai.
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid;
+      allow delete: if false;
+    }
+
+    // rides/{rideId}
+    match /rides/{rideId} {
+      allow read: if signedIn();
+
+      // Driver sirf apne naam se ride post kar sakta hai
+      allow create: if signedIn()
+        && request.resource.data.driverId == request.auth.uid
+        && request.resource.data.seatsLeft is int
+        && request.resource.data.seatsLeft > 0;
+
+      // Driver apni ride delete kar sakta hai
+      allow delete: if signedIn() && resource.data.driverId == request.auth.uid;
+
+      // Driver apni ride edit kar sakta hai, YA passenger booking ke waqt
+      // seatsLeft ko sirf 1 kam kar sakta hai (aur saath booking bannni chahiye)
+      allow update: if signedIn() && (
+        resource.data.driverId == request.auth.uid
+        || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seatsLeft'])
+          && request.resource.data.seatsLeft == resource.data.seatsLeft - 1
+          && request.resource.data.seatsLeft >= 0
+          && existsAfter(/databases/$(database)/documents/bookings/$(rideId + '_' + request.auth.uid))
+        )
+      );
+    }
+
+    // bookings/{rideId}_{passengerUid}
+    match /bookings/{bookingId} {
+      // get: passenger apni booking (ID "<rideId>_<uid>") check kar sakta hai,
+      // chahe wo abhi bani na ho (booking se pehle duplicate check ke liye)
+      allow get: if signedIn() && (
+        bookingId.matches('.*_' + request.auth.uid)
+        || (resource != null && resource.data.driverId == request.auth.uid)
+      );
+      allow list: if signedIn() && (
+        resource.data.passengerId == request.auth.uid
+        || resource.data.driverId == request.auth.uid
+      );
+      allow create: if signedIn()
+        && request.resource.data.passengerId == request.auth.uid
+        && bookingId == request.resource.data.rideId + '_' + request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}

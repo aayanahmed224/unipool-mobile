@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "268598236988",
+    "project_id": "unipool-f3fa8",
+    "storage_bucket": "unipool-f3fa8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:268598236988:android:364cc7665af140e7133039",
+        "android_client_info": {
+          "package_name": "com.example.unipool"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCmddZbc-7Hkwyn_v47GQEWV6xE6XcQbVc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,73 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../user_data.dart';
+
+/// Rides aur bookings ka Firestore logic.
+///
+/// Collections:
+///   rides/{rideId}
+///   bookings/{rideId}_{passengerUid}  (ek student ek ride par ek hi seat)
+class RideService {
+  static final FirebaseFirestore _db = FirebaseFirestore.instance;
+  static CollectionReference<Map<String, dynamic>> get _rides =>
+      _db.collection('rides');
+  static CollectionReference<Map<String, dynamic>> get _bookings =>
+      _db.collection('bookings');
+
+  /// Real-time stream: koi bhi ride add/delete/book ho to UI khud update.
+  static Stream<List<RidePool>> watchRides() => _rides
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map((snap) => snap.docs.map(RidePool.fromDoc).toList());
+
+  static Future<void> addRide(RidePool ride) => _rides.add(ride.toMap());
+
+  static Future<void> deleteRide(String rideId) => _rides.doc(rideId).delete();
+
+  static Future<int> countUsers() async {
+    final snap = await _db.collection('users').count().get();
+    return snap.count ?? 0;
+  }
+
+  /// Seat book karta hai. Transaction is liye ke do students ek saath
+  /// aakhri seat book na kar saken.
+  static Future<void> bookSeat({
+    required RidePool ride,
+    required AppUser passenger,
+  }) {
+    final rideRef = _rides.doc(ride.id);
+    final bookingRef = _bookings.doc('${ride.id}_${passenger.uid}');
+
+    return _db.runTransaction((tx) async {
+      final rideSnap = await tx.get(rideRef);
+      if (!rideSnap.exists) {
+        throw const BookingException('This ride is no longer available.');
+      }
+      final seats = (rideSnap.data()!['seatsLeft'] as num?)?.toInt() ?? 0;
+      if (seats <= 0) {
+        throw const BookingException('Sorry, this ride is full.');
+      }
+      final bookingSnap = await tx.get(bookingRef);
+      if (bookingSnap.exists) {
+        throw const BookingException('You already booked a seat on this ride.');
+      }
+
+      tx.update(rideRef, {'seatsLeft': seats - 1});
+      tx.set(bookingRef, {
+        'rideId': ride.id,
+        'driverId': ride.driverId,
+        'passengerId': passenger.uid,
+        'passengerName': passenger.name,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+}
+
+class BookingException implements Exception {
+  final String message;
+  const BookingException(this.message);
+
+  @override
+  String toString() => message;
+}
