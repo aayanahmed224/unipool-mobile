@@ -11,11 +11,16 @@ class AlertsTab extends StatelessWidget {
   final List<Booking> bookings;
   final bool loading;
 
+  /// Abhi maujood rides ki IDs (null = abhi load nahi hui). Jo booking kisi
+  /// hatayi gayi ride ki hai, wo "Ride cancelled" dikhti hai.
+  final Set<String>? activeRideIds;
+
   const AlertsTab({
     super.key,
     required this.user,
     required this.bookings,
     required this.loading,
+    this.activeRideIds,
   });
 
   @override
@@ -46,7 +51,13 @@ class AlertsTab extends StatelessWidget {
                   : 'When you book a seat, the confirmation shows up here.',
             )
           else
-            for (final b in bookings) _AlertTile(booking: b, user: user),
+            for (final b in bookings)
+              _AlertTile(
+                booking: b,
+                user: user,
+                cancelled:
+                    activeRideIds != null && !activeRideIds!.contains(b.rideId),
+              ),
         ],
       ),
     );
@@ -56,14 +67,21 @@ class AlertsTab extends StatelessWidget {
 class _AlertTile extends StatelessWidget {
   final Booking booking;
   final AppUser user;
+  final bool cancelled;
 
-  const _AlertTile({required this.booking, required this.user});
+  const _AlertTile({
+    required this.booking,
+    required this.user,
+    required this.cancelled,
+  });
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final route = booking.route.isEmpty ? 'your ride' : booking.route;
-    final title = user.isDriver
+    final title = cancelled
+        ? 'Ride cancelled'
+        : user.isDriver
         ? '${booking.passengerName} booked a seat'
         : 'Seat confirmed';
     final body = booking.time.isEmpty ? route : '$route at ${booking.time}';
@@ -74,12 +92,28 @@ class _AlertTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(
+          color: cancelled ? const Color(0xFFF2C7C4) : AppColors.line,
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (user.isDriver)
+          if (cancelled)
+            Container(
+              width: 40,
+              height: 40,
+              decoration: const BoxDecoration(
+                color: Color(0xFFFCEEEE),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.event_busy,
+                color: AppColors.danger,
+                size: 20,
+              ),
+            )
+          else if (user.isDriver)
             UserAvatar(
               uid: booking.passengerId,
               name: booking.passengerName,
