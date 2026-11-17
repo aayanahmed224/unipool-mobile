@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../screens/ride_details_screen.dart';
 import '../services/auth_service.dart';
 import '../services/ride_service.dart';
 import '../theme.dart';
@@ -11,12 +12,14 @@ class RideList extends StatefulWidget {
   final List<RidePool> rides;
   final AppUser user;
   final Set<String> bookedRideIds;
+  final bool openDetailsOnTap;
 
   const RideList({
     super.key,
     required this.rides,
     required this.user,
     required this.bookedRideIds,
+    this.openDetailsOnTap = true,
   });
 
   @override
@@ -86,6 +89,15 @@ class _RideListState extends State<RideList> {
               ride: ride,
               action: _actionFor(ride),
               highlight: ride.driverId == widget.user.uid,
+              onTap: widget.openDetailsOnTap
+                  ? () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            RideDetailsScreen(ride: ride, user: widget.user),
+                      ),
+                    )
+                  : null,
             ),
           ),
       ],
@@ -162,12 +174,14 @@ class RideTicket extends StatelessWidget {
   final RidePool ride;
   final Widget action;
   final bool highlight;
+  final VoidCallback? onTap; // card par tap: map ke saath details
 
   const RideTicket({
     super.key,
     required this.ride,
     required this.action,
     this.highlight = false,
+    this.onTap,
   });
 
   @override
@@ -175,7 +189,7 @@ class RideTicket extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final borderColor = highlight ? AppColors.pine : AppColors.line;
 
-    return ClipRRect(
+    final ticket = ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: Container(
         decoration: BoxDecoration(
@@ -220,7 +234,33 @@ class RideTicket extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  _RouteLine(from: ride.from, to: ride.to),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: _RouteLine(from: ride.from, to: ride.to),
+                      ),
+                      if (onTap != null)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.map_outlined,
+                              size: 18,
+                              color: AppColors.pine,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Map',
+                              style: GoogleFonts.barlow(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.pine,
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -267,6 +307,13 @@ class RideTicket extends StatelessWidget {
           ],
         ),
       ),
+    );
+
+    if (onTap == null) return ticket;
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: ticket,
     );
   }
 }

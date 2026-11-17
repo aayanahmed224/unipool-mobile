@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/auth_service.dart';
+import '../services/ride_service.dart';
+import '../widgets/route_map.dart';
 import '../theme.dart';
 import '../user_data.dart';
 import '../widgets/ride_ticket.dart';
@@ -75,6 +77,8 @@ class HomeTab extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               _WhereToPill(onTap: onSearchTap),
+              const SizedBox(height: 16),
+              _MiniMap(rides: all, allRides: rides),
               const SizedBox(height: 26),
               if (snap.hasError)
                 ErrorNote(message: AuthService.friendlyError(snap.error!))
@@ -121,6 +125,93 @@ class HomeTab extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Small non-interactive map of all rides; tap opens the full map.
+class _MiniMap extends StatelessWidget {
+  final List<RidePool> rides;
+  final Stream<List<RidePool>> allRides;
+
+  const _MiniMap({required this.rides, required this.allRides});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const _AllRidesMapScreen()),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: SizedBox(
+          height: 170,
+          child: Stack(
+            children: [
+              IgnorePointer(child: RouteMap(rides: rides)),
+              Positioned(
+                right: 12,
+                top: 12,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: const [
+                      BoxShadow(color: Colors.black26, blurRadius: 4),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.open_in_full,
+                        size: 16,
+                        color: AppColors.pine,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Open map',
+                        style: GoogleFonts.barlow(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.pine,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AllRidesMapScreen extends StatefulWidget {
+  const _AllRidesMapScreen();
+
+  @override
+  State<_AllRidesMapScreen> createState() => _AllRidesMapScreenState();
+}
+
+class _AllRidesMapScreenState extends State<_AllRidesMapScreen> {
+  late final _rides = RideService.watchRides();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Rides on the map')),
+      body: StreamBuilder<List<RidePool>>(
+        stream: _rides,
+        builder: (context, snap) =>
+            RouteMap(rides: snap.data ?? const [], interactive: true),
       ),
     );
   }

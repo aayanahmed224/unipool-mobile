@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../services/ride_service.dart';
 import '../user_data.dart';
@@ -60,43 +61,47 @@ class _MainShellState extends State<MainShell> {
           ProfileTab(user: user),
         ];
 
-        return Scaffold(
-          body: IndexedStack(index: _tab, children: tabs),
-          floatingActionButton: user.isDriver && _tab == 0
-              ? FloatingActionButton.extended(
-                  onPressed: _openOfferRide,
-                  icon: const Icon(Icons.add_road),
-                  label: const Text('Offer a ride'),
-                )
-              : null,
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _tab,
-            onDestinationSelected: (i) => setState(() => _tab = i),
-            destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.directions_car_outlined),
-                selectedIcon: Icon(Icons.directions_car),
-                label: 'Rides',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.search),
-                label: 'Search',
-              ),
-              NavigationDestination(
-                icon: Badge(
-                  isLabelVisible: bookings.isNotEmpty,
-                  label: Text('${bookings.length}'),
-                  child: const Icon(Icons.notifications_none),
+        // Halki background par status bar icons gehre
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.dark,
+          child: Scaffold(
+            body: IndexedStack(index: _tab, children: tabs),
+            floatingActionButton: user.isDriver && _tab == 0
+                ? FloatingActionButton.extended(
+                    onPressed: _openOfferRide,
+                    icon: const Icon(Icons.add_road),
+                    label: const Text('Offer a ride'),
+                  )
+                : null,
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: _tab,
+              onDestinationSelected: (i) => setState(() => _tab = i),
+              destinations: [
+                const NavigationDestination(
+                  icon: Icon(Icons.directions_car_outlined),
+                  selectedIcon: Icon(Icons.directions_car),
+                  label: 'Rides',
                 ),
-                selectedIcon: const Icon(Icons.notifications),
-                label: 'Alerts',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.person_outline),
-                selectedIcon: Icon(Icons.person),
-                label: 'Profile',
-              ),
-            ],
+                const NavigationDestination(
+                  icon: Icon(Icons.search),
+                  label: 'Search',
+                ),
+                NavigationDestination(
+                  icon: Badge(
+                    isLabelVisible: bookings.isNotEmpty,
+                    label: Text('${bookings.length}'),
+                    child: const Icon(Icons.notifications_none),
+                  ),
+                  selectedIcon: const Icon(Icons.notifications),
+                  label: 'Alerts',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.person_outline),
+                  selectedIcon: Icon(Icons.person),
+                  label: 'Profile',
+                ),
+              ],
+            ),
           ),
         );
       },
