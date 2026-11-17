@@ -11,9 +11,16 @@ service cloud.firestore {
 
     // users/{uid}: har logged-in user profiles dekh sakta hai,
     // lekin sirf apna profile bana/badal sakta hai.
+    // Profile photo base64 text hai; 150 KB se zyada nahi
+    function photoOk() {
+      return !('photo' in request.resource.data)
+        || (request.resource.data.photo is string
+            && request.resource.data.photo.size() < 150000);
+    }
+
     match /users/{uid} {
       allow read: if signedIn();
-      allow create, update: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && photoOk();
       allow delete: if false;
     }
 

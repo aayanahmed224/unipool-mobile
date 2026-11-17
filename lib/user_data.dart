@@ -15,6 +15,7 @@ class AppUser {
   final bool isDriver;
   final String vehicle; // Sirf driver ke liye (e.g. Honda CG 125)
   final bool isVerified;
+  final String photo; // Profile photo: chhoti JPEG, base64 mein ('' = koi nahi)
 
   AppUser({
     required this.uid,
@@ -23,6 +24,7 @@ class AppUser {
     required this.isDriver,
     this.vehicle = '',
     this.isVerified = false,
+    this.photo = '',
   });
 
   /// Purane UI ke liye label, e.g. "Driver • Honda CG 125"
@@ -44,15 +46,17 @@ class AppUser {
     isDriver: data['isDriver'] as bool? ?? false,
     vehicle: data['vehicle'] as String? ?? '',
     isVerified: data['isVerified'] as bool? ?? false,
+    photo: data['photo'] as String? ?? '',
   );
 
-  AppUser copyWith({bool? isVerified}) => AppUser(
+  AppUser copyWith({bool? isVerified, String? photo}) => AppUser(
     uid: uid,
     name: name,
     email: email,
     isDriver: isDriver,
     vehicle: vehicle,
     isVerified: isVerified ?? this.isVerified,
+    photo: photo ?? this.photo,
   );
 }
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../user_data.dart';
 import '../widgets/state_views.dart';
+import '../widgets/user_avatar.dart';
 
 /// Notification Center: booking updates for this user, newest first.
 class AlertsTab extends StatelessWidget {
@@ -78,19 +79,26 @@ class _AlertTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: const BoxDecoration(
-              color: AppColors.mint,
-              shape: BoxShape.circle,
+          if (user.isDriver)
+            UserAvatar(
+              uid: booking.passengerId,
+              name: booking.passengerName,
+              radius: 20,
+            )
+          else
+            Container(
+              width: 40,
+              height: 40,
+              decoration: const BoxDecoration(
+                color: AppColors.mint,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.event_seat,
+                color: AppColors.pine,
+                size: 20,
+              ),
             ),
-            child: Icon(
-              user.isDriver ? Icons.person_add_alt : Icons.event_seat,
-              color: AppColors.pine,
-              size: 20,
-            ),
-          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

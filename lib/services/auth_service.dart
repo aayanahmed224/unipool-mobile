@@ -82,6 +82,10 @@ class AuthService {
 
   static Future<void> signOut() => _auth.signOut();
 
+  /// Profile photo save karta hai ('' = photo hata do).
+  static Future<void> updatePhoto(String uid, String base64Jpeg) =>
+      _users.doc(uid).update({'photo': base64Jpeg});
+
   static Future<void> resendVerificationEmail() async {
     await _auth.currentUser?.sendEmailVerification();
   }

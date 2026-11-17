@@ -6,6 +6,7 @@ import '../services/auth_service.dart';
 import '../services/ride_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
+import 'user_avatar.dart';
 
 /// List of ride tickets with booking / cancel handled inside.
 class RideList extends StatefulWidget {
@@ -269,17 +270,7 @@ class RideTicket extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(18, 12, 14, 14),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: AppColors.mint,
-                    child: Text(
-                      _initials(ride.driverName),
-                      style: GoogleFonts.barlow(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.pine,
-                      ),
-                    ),
-                  ),
+                  UserAvatar(uid: ride.driverId, name: ride.driverName),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -457,10 +448,3 @@ class _SeatsLeft extends StatelessWidget {
     );
   }
 }
-
-String _initials(String name) {
-  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
-  return parts.take(2).map((p) => p[0].toUpperCase()).join();
-}
-
-String initialsOf(String name) => _initials(name);

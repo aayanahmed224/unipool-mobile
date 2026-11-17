@@ -1,10 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../services/auth_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
-import '../widgets/ride_ticket.dart';
+import '../widgets/user_avatar.dart';
 import 'auth_screen.dart';
 import 'main_shell.dart';
 
@@ -19,6 +22,88 @@ class ProfileTab extends StatefulWidget {
 
 class _ProfileTabState extends State<ProfileTab> {
   bool _working = false;
+  bool _photoBusy = false;
+  late String _photo = widget.user.photo;
+
+  Future<void> _changePhoto() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Choose from gallery'),
+                onTap: () => Navigator.pop(context, 'gallery'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Take a photo'),
+                onTap: () => Navigator.pop(context, 'camera'),
+              ),
+              if (_photo.isNotEmpty)
+                ListTile(
+                  leading: const Icon(
+                    Icons.delete_outline,
+                    color: AppColors.danger,
+                  ),
+                  title: const Text(
+                    'Remove photo',
+                    style: TextStyle(color: AppColors.danger),
+                  ),
+                  onTap: () => Navigator.pop(context, 'remove'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (choice == null) return;
+
+    String newPhoto = '';
+    if (choice != 'remove') {
+      final XFile? file;
+      try {
+        // Chhoti tasveer: 320px tak, JPEG quality 70 (~20-40 KB)
+        file = await ImagePicker().pickImage(
+          source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
+          maxWidth: 320,
+          maxHeight: 320,
+          imageQuality: 70,
+        );
+      } catch (_) {
+        _showMessage('Could not open the camera or gallery.');
+        return;
+      }
+      if (file == null) return; // user ne cancel kiya
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 100000) {
+        _showMessage('That photo is too large. Try a different one.');
+        return;
+      }
+      newPhoto = base64Encode(bytes);
+    }
+
+    setState(() => _photoBusy = true);
+    try {
+      await AuthService.updatePhoto(widget.user.uid, newPhoto);
+      UserAvatar.evict(widget.user.uid);
+      if (!mounted) return;
+      setState(() => _photo = newPhoto);
+      _showMessage(newPhoto.isEmpty ? 'Photo removed.' : 'Photo updated.');
+    } catch (e) {
+      _showMessage(AuthService.friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
+  }
 
   void _showMessage(String text) {
     if (!mounted) return;
@@ -80,20 +165,58 @@ class _ProfileTabState extends State<ProfileTab> {
         padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
         children: [
           Center(
-            child: CircleAvatar(
-              radius: 44,
-              backgroundColor: AppColors.pine,
+            child: GestureDetector(
+              onTap: _photoBusy ? null : _changePhoto,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  UserAvatar(
+                    uid: user.uid,
+                    name: user.name,
+                    radius: 48,
+                    photo: _photo,
+                  ),
+                  if (_photoBusy)
+                    const Positioned.fill(
+                      child: CircularProgressIndicator(
+                        color: AppColors.signal,
+                        strokeWidth: 3,
+                      ),
+                    ),
+                  Positioned(
+                    right: -2,
+                    bottom: -2,
+                    child: Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: AppColors.signal,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.paper, width: 3),
+                      ),
+                      child: const Icon(
+                        Icons.photo_camera,
+                        size: 18,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Center(
+            child: TextButton(
+              onPressed: _photoBusy ? null : _changePhoto,
               child: Text(
-                initialsOf(user.name),
-                style: GoogleFonts.barlowSemiCondensed(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
+                _photo.isEmpty ? 'Add photo' : 'Change photo',
+                style: GoogleFonts.barlow(
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.pine,
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 14),
           Center(
             child: Row(
               mainAxisSize: MainAxisSize.min,
