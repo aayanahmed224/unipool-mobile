@@ -1,0 +1,419 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import '../services/auth_service.dart';
+import '../services/ride_service.dart';
+import '../theme.dart';
+import '../user_data.dart';
+
+/// List of ride tickets with booking / cancel handled inside.
+class RideList extends StatefulWidget {
+  final List<RidePool> rides;
+  final AppUser user;
+  final Set<String> bookedRideIds;
+
+  const RideList({
+    super.key,
+    required this.rides,
+    required this.user,
+    required this.bookedRideIds,
+  });
+
+  @override
+  State<RideList> createState() => _RideListState();
+}
+
+class _RideListState extends State<RideList> {
+  final Set<String> _busy = {};
+
+  void _showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _book(RidePool ride) async {
+    setState(() => _busy.add(ride.id));
+    try {
+      await RideService.bookSeat(ride: ride, passenger: widget.user);
+      _showMessage('Seat booked with ${ride.driverName}.');
+    } on BookingException catch (e) {
+      _showMessage(e.message);
+    } catch (e) {
+      _showMessage(AuthService.friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy.remove(ride.id));
+    }
+  }
+
+  Future<void> _cancel(RidePool ride) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel this ride?'),
+        content: Text(
+          '${ride.route} at ${ride.time} will be removed for everyone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep ride'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('Cancel ride'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await RideService.deleteRide(ride.id);
+      _showMessage('Ride cancelled.');
+    } catch (e) {
+      _showMessage(AuthService.friendlyError(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (final ride in widget.rides)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: RideTicket(
+              ride: ride,
+              action: _actionFor(ride),
+              highlight: ride.driverId == widget.user.uid,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _actionFor(RidePool ride) {
+    if (ride.driverId == widget.user.uid) {
+      return OutlinedButton(
+        onPressed: () => _cancel(ride),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.danger,
+          minimumSize: const Size(0, 40),
+        ),
+        child: const Text('Cancel ride'),
+      );
+    }
+    if (widget.user.isDriver) {
+      return const SizedBox.shrink();
+    }
+    if (widget.bookedRideIds.contains(ride.id)) {
+      return const _BookedChip();
+    }
+    final busy = _busy.contains(ride.id);
+    return FilledButton(
+      onPressed: ride.seatsLeft > 0 && !busy ? () => _book(ride) : null,
+      style: FilledButton.styleFrom(minimumSize: const Size(96, 42)),
+      child: busy
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            )
+          : Text(ride.seatsLeft > 0 ? 'Book seat' : 'Full'),
+    );
+  }
+}
+
+class _BookedChip extends StatelessWidget {
+  const _BookedChip();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: AppColors.mint,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.check_circle, color: AppColors.pine, size: 18),
+          const SizedBox(width: 6),
+          Text(
+            'Booked',
+            style: GoogleFonts.barlow(
+              fontWeight: FontWeight.w700,
+              color: AppColors.pine,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A ride shown as a boarding pass: time and fare on top, the route line in
+/// the middle, a perforation, and the driver with the action at the bottom.
+class RideTicket extends StatelessWidget {
+  final RidePool ride;
+  final Widget action;
+  final bool highlight;
+
+  const RideTicket({
+    super.key,
+    required this.ride,
+    required this.action,
+    this.highlight = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final borderColor = highlight ? AppColors.pine : AppColors.line;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: borderColor, width: highlight ? 1.5 : 1),
+        ),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(ride.time, style: text.displaySmall),
+                            const SizedBox(height: 2),
+                            Text('Departure', style: text.bodyMedium),
+                          ],
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            'Rs ${ride.pricePerSeat}',
+                            style: GoogleFonts.barlowSemiCondensed(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                          Text('per seat', style: text.bodyMedium),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  _RouteLine(from: ride.from, to: ride.to),
+                ],
+              ),
+            ),
+            _Perforation(borderColor: borderColor),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 14, 14),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundColor: AppColors.mint,
+                    child: Text(
+                      _initials(ride.driverName),
+                      style: GoogleFonts.barlow(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.pine,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          ride.driverName,
+                          style: text.titleMedium,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          ride.vehicle,
+                          style: text.bodyMedium,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  _SeatsLeft(seats: ride.seatsLeft),
+                  const SizedBox(width: 10),
+                  action,
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RouteLine extends StatelessWidget {
+  final String from;
+  final String to;
+
+  const _RouteLine({required this.from, required this.to});
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.titleMedium;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 20,
+            child: Column(
+              children: [
+                const SizedBox(height: 4),
+                Container(
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.pine, width: 3.5),
+                  ),
+                ),
+                Expanded(
+                  child: Container(
+                    width: 3,
+                    margin: const EdgeInsets.symmetric(vertical: 3),
+                    color: AppColors.pine,
+                  ),
+                ),
+                const Icon(
+                  Icons.location_on,
+                  color: AppColors.signal,
+                  size: 22,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(from, style: style),
+                const SizedBox(height: 18),
+                Text(to, style: style),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Dashed tear line with half-circle notches on both edges.
+class _Perforation extends StatelessWidget {
+  final Color borderColor;
+
+  const _Perforation({required this.borderColor});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget notch() => Container(
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        shape: BoxShape.circle,
+        border: Border.all(color: borderColor),
+      ),
+    );
+
+    return SizedBox(
+      height: 20,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: LayoutBuilder(
+              builder: (context, c) {
+                const dash = 6.0, gap = 5.0;
+                final count = (c.maxWidth / (dash + gap)).floor();
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: List.generate(
+                    count,
+                    (_) => Container(
+                      width: dash,
+                      height: 1.5,
+                      color: AppColors.line,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          Positioned(left: -11, child: notch()),
+          Positioned(right: -11, child: notch()),
+        ],
+      ),
+    );
+  }
+}
+
+class _SeatsLeft extends StatelessWidget {
+  final int seats;
+
+  const _SeatsLeft({required this.seats});
+
+  @override
+  Widget build(BuildContext context) {
+    final full = seats <= 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          full ? '0' : '$seats',
+          style: GoogleFonts.barlowSemiCondensed(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: full ? AppColors.slate : const Color(0xFFB86E00),
+            height: 1,
+          ),
+        ),
+        Text(
+          seats == 1 ? 'seat left' : 'seats left',
+          style: GoogleFonts.barlow(fontSize: 12, color: AppColors.slate),
+        ),
+      ],
+    );
+  }
+}
+
+String _initials(String name) {
+  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
+  return parts.take(2).map((p) => p[0].toUpperCase()).join();
+}
+
+String initialsOf(String name) => _initials(name);

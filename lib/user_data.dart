@@ -61,7 +61,9 @@ class RidePool {
   final String id;
   final String driverId;
   final String driverName;
-  final String route;
+  final String from;
+  final String to;
+  final String route; // "<from> to <to>" (purane rides ke liye bhi)
   final String time;
   final String vehicle;
   final int seatsLeft;
@@ -71,16 +73,20 @@ class RidePool {
     this.id = '',
     required this.driverId,
     required this.driverName,
-    required this.route,
+    required this.from,
+    required this.to,
     required this.time,
     required this.vehicle,
     required this.seatsLeft,
     required this.pricePerSeat,
-  });
+    String? route,
+  }) : route = route ?? '$from to $to';
 
   Map<String, dynamic> toMap() => {
     'driverId': driverId,
     'driverName': driverName,
+    'from': from,
+    'to': to,
     'route': route,
     'time': time,
     'vehicle': vehicle,
@@ -91,15 +97,57 @@ class RidePool {
 
   factory RidePool.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? {};
+    final route = data['route'] as String? ?? '';
+    // Purane rides mein sirf "route" tha: "NewCity to COMSATS Wah"
+    final parts = route.split(' to ');
     return RidePool(
       id: doc.id,
       driverId: data['driverId'] as String? ?? '',
       driverName: data['driverName'] as String? ?? '',
-      route: data['route'] as String? ?? '',
+      from: data['from'] as String? ?? parts.first,
+      to: data['to'] as String? ?? (parts.length > 1 ? parts.last : ''),
+      route: route,
       time: data['time'] as String? ?? '',
       vehicle: data['vehicle'] as String? ?? '',
       seatsLeft: (data['seatsLeft'] as num?)?.toInt() ?? 0,
       pricePerSeat: (data['pricePerSeat'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// Firestore collection: bookings/{rideId}_{passengerUid}
+class Booking {
+  final String id;
+  final String rideId;
+  final String driverId;
+  final String passengerId;
+  final String passengerName;
+  final String route;
+  final String time;
+  final DateTime? createdAt;
+
+  Booking({
+    required this.id,
+    required this.rideId,
+    required this.driverId,
+    required this.passengerId,
+    required this.passengerName,
+    required this.route,
+    required this.time,
+    this.createdAt,
+  });
+
+  factory Booking.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = doc.data() ?? {};
+    return Booking(
+      id: doc.id,
+      rideId: data['rideId'] as String? ?? '',
+      driverId: data['driverId'] as String? ?? '',
+      passengerId: data['passengerId'] as String? ?? '',
+      passengerName: data['passengerName'] as String? ?? '',
+      route: data['route'] as String? ?? '',
+      time: data['time'] as String? ?? '',
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
     );
   }
 }

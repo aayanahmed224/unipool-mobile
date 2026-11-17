@@ -82,6 +82,10 @@ class AuthService {
 
   static Future<void> signOut() => _auth.signOut();
 
+  static Future<void> resendVerificationEmail() async {
+    await _auth.currentUser?.sendEmailVerification();
+  }
+
   /// FirebaseAuthException ko user-friendly message mein badalta hai.
   static String friendlyError(Object e) {
     if (e is FirebaseAuthException) {

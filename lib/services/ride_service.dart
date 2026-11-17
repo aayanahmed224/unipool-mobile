@@ -22,6 +22,21 @@ class RideService {
 
   static Future<void> addRide(RidePool ride) => _rides.add(ride.toMap());
 
+  /// Student: apni bookings. Driver: uski rides par hone wali bookings.
+  /// Newest pehle (client-side sort, taake composite index na chahiye).
+  static Stream<List<Booking>> watchBookings(AppUser user) => _bookings
+      .where(user.isDriver ? 'driverId' : 'passengerId', isEqualTo: user.uid)
+      .snapshots()
+      .map((snap) {
+        final list = snap.docs.map(Booking.fromDoc).toList();
+        list.sort(
+          (a, b) => (b.createdAt ?? DateTime(2100)).compareTo(
+            a.createdAt ?? DateTime(2100),
+          ),
+        );
+        return list;
+      });
+
   static Future<void> deleteRide(String rideId) => _rides.doc(rideId).delete();
 
   static Future<int> countUsers() async {
@@ -58,6 +73,8 @@ class RideService {
         'driverId': ride.driverId,
         'passengerId': passenger.uid,
         'passengerName': passenger.name,
+        'route': ride.route,
+        'time': ride.time,
         'createdAt': FieldValue.serverTimestamp(),
       });
     });
