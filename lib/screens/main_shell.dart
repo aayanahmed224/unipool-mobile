@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/notification_service.dart';
 import '../services/ride_service.dart';
 import '../user_data.dart';
 import '../widgets/in_app_banner.dart';
@@ -26,7 +27,10 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
+  // App screen par hai (banner) ya minimize (system notification)
+  bool _inForeground = true;
+
   static const _alertsTab = 2;
   int _tab = 0;
 
@@ -47,12 +51,20 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    NotificationService.init();
     _bookingSub = RideService.watchBookings(_user).listen(_onBookings);
     _rideSub = RideService.watchRides().listen(_onRides);
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _inForeground = state == AppLifecycleState.resumed;
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _bookingSub?.cancel();
     _rideSub?.cancel();
     InAppBanner.hide();
@@ -125,7 +137,14 @@ class _MainShellState extends State<MainShell> {
     bool countsAsUnread = true,
   }) {
     if (!mounted) return;
-    if (countsAsUnread && _tab != _alertsTab) setState(() => _unread++);
+    if (countsAsUnread && (_tab != _alertsTab || !_inForeground)) {
+      setState(() => _unread++);
+    }
+    if (!_inForeground) {
+      // App minimize hai: phone ki notification bar mein dikhao
+      NotificationService.show(title, body);
+      return;
+    }
     InAppBanner.show(
       context,
       kind: kind,

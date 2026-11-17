@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/auth_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
+import '../widgets/uni_logo.dart';
 import 'main_shell.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -269,16 +270,7 @@ class _Header extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Image.asset('assets/images/logo.png'),
-              ),
+              const UniLogo(size: 60, withBackground: false),
               const SizedBox(width: 14),
               Text(
                 'UniPool',
