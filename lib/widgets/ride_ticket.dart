@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../screens/ride_details_screen.dart';
 import '../services/auth_service.dart';
 import '../services/contact_service.dart';
+import '../services/push_service.dart';
 import '../services/ride_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
@@ -51,6 +54,12 @@ class _RideListState extends State<RideList> {
         passenger: widget.user,
         passengerPhone: myPhone,
       );
+      // Driver ko push (Cloudflare Worker), app band ho tab bhi
+      unawaited(
+        PushService.notify('booking', {
+          'bookingId': '${ride.id}_${widget.user.uid}',
+        }),
+      );
       _showMessage('Seat booked with ${ride.driverName}.');
     } on BookingException catch (e) {
       _showMessage(e.message);
@@ -84,6 +93,9 @@ class _RideListState extends State<RideList> {
     );
     if (confirmed != true) return;
     try {
+      // Booked riders ko push pehle (ride delete hone ke baad Worker use
+      // parh nahi sakta)
+      await PushService.notify('cancel', {'rideId': ride.id});
       await RideService.deleteRide(ride.id);
       _showMessage('Ride cancelled.');
     } catch (e) {

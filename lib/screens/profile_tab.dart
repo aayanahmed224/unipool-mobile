@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../services/auth_service.dart';
 import '../services/background_check.dart';
 import '../services/contact_service.dart';
+import '../services/push_service.dart';
 import '../theme.dart';
 import '../data/universities.dart';
 import '../user_data.dart';
@@ -245,6 +246,7 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   Future<void> _logout() async {
+    await PushService.stop(widget.user.uid);
     await AuthService.signOut();
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(

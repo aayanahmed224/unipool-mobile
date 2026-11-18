@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../user_data.dart';
 import 'contact_service.dart';
+import 'push_service.dart';
 
 /// Rides aur bookings ka Firestore logic.
 ///
@@ -23,11 +26,17 @@ class RideService {
 
   /// Ride post karta hai; driver ka number ho to ride ke saath private
   /// rakhta hai (sirf booked riders dekh sakte hain).
-  static Future<void> addRide(RidePool ride, {String driverPhone = ''}) async {
+  static Future<String> addRide(
+    RidePool ride, {
+    String driverPhone = '',
+  }) async {
     final ref = await _rides.add(ride.toMap());
     if (driverPhone.isNotEmpty) {
       await ContactService.attachToRide(ref.id, driverPhone);
     }
+    // Riders ko push (Cloudflare Worker)
+    unawaited(PushService.notify('ride', {'rideId': ref.id}));
+    return ref.id;
   }
 
   /// Student: apni bookings. Driver: uski rides par hone wali bookings.

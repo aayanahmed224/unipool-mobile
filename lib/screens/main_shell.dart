@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:workmanager/workmanager.dart';
 
 import '../services/background_check.dart';
 import '../services/notification_service.dart';
+import '../services/push_service.dart';
 import '../services/ride_service.dart';
 import '../user_data.dart';
 import '../widgets/in_app_banner.dart';
@@ -54,8 +56,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     NotificationService.init();
-    // App band/freeze ho tab bhi har ~15 min check (free)
-    BackgroundCheck.register().catchError((_) {});
+    if (PushService.enabled) {
+      // Asli push (Cloudflare + FCM); 15-min check ki zaroorat nahi
+      PushService.start(_user);
+      Workmanager().cancelAll().catchError((_) {});
+    } else {
+      // Push set nahi: har ~15 min background check (free)
+      BackgroundCheck.register().catchError((_) {});
+    }
     BackgroundCheck.markSeenNow();
     _bookingSub = RideService.watchBookings(_user).listen(_onBookings);
     _rideSub = RideService.watchRides().listen(_onRides);
@@ -69,7 +77,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         state == AppLifecycleState.resumed) {
       BackgroundCheck.markSeenNow();
     }
-    if (state == AppLifecycleState.paused) {
+    if (state == AppLifecycleState.paused && !PushService.enabled) {
       BackgroundCheck.scheduleSoon().catchError((_) {});
     }
   }
