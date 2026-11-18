@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/background_check.dart';
 import '../services/notification_service.dart';
 import '../services/ride_service.dart';
 import '../user_data.dart';
@@ -53,6 +54,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     NotificationService.init();
+    // App band/freeze ho tab bhi har ~15 min check (free)
+    BackgroundCheck.register().catchError((_) {});
+    BackgroundCheck.markSeenNow();
     _bookingSub = RideService.watchBookings(_user).listen(_onBookings);
     _rideSub = RideService.watchRides().listen(_onRides);
   }
@@ -60,6 +64,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _inForeground = state == AppLifecycleState.resumed;
+    // Jo kuch abhi tak screen par dikh chuka, background dobara na dikhaye
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.resumed) {
+      BackgroundCheck.markSeenNow();
+    }
+    if (state == AppLifecycleState.paused) {
+      BackgroundCheck.scheduleSoon().catchError((_) {});
+    }
   }
 
   @override
@@ -95,13 +107,22 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final old = _rides;
     final map = {for (final r in next) r.id: r};
     setState(() => _rides = map);
-    if (old == null || _user.isDriver) return;
+    if (_user.isDriver) return;
 
     final booked = _bookings.map((b) => b.rideId).toSet();
+    // Pehli load: jo booked rides pehle se hat chuki hain unhe "dekhi hui"
+    // maan lo, taake background unki notification na bheje
+    if (old == null) {
+      BackgroundCheck.markSeenNow(
+        cancelledRideIds: booked.where((id) => !map.containsKey(id)),
+      );
+      return;
+    }
 
     // Student: jis ride par seat book thi wo cancel ho gayi
     for (final gone in old.values.where((r) => !map.containsKey(r.id))) {
       if (booked.contains(gone.id)) {
+        BackgroundCheck.markSeenNow(cancelledRideIds: [gone.id]);
         _notify(
           BannerKind.cancelled,
           'Ride cancelled',

@@ -17,7 +17,9 @@ class NotificationService {
     importance: Importance.high,
   );
 
-  static Future<void> init() async {
+  /// [askPermission] false rakhein background task mein (wahan dialog nahi
+  /// dikh sakta).
+  static Future<void> init({bool askPermission = true}) async {
     if (_ready) return;
     await _plugin.initialize(
       settings: const InitializationSettings(
@@ -31,7 +33,7 @@ class NotificationService {
         >();
     await android?.createNotificationChannel(_channel);
     // Android 13+ par user se ijazat
-    await android?.requestNotificationsPermission();
+    if (askPermission) await android?.requestNotificationsPermission();
     _ready = true;
   }
 
