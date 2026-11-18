@@ -56,7 +56,7 @@ class HomeTab extends StatelessWidget {
                         Text(
                           user.isDriver
                               ? 'Post your route and fill your empty seats.'
-                              : 'Pick a ride to campus and book a seat.',
+                              : 'Find a ride going your way and book a seat.',
                           style: text.bodyLarge?.copyWith(
                             color: AppColors.slate,
                           ),
@@ -66,7 +66,7 @@ class HomeTab extends StatelessWidget {
                   ),
                   if (user.isVerified)
                     const Tooltip(
-                      message: 'Verified COMSATS member',
+                      message: 'Verified university email',
                       child: Icon(
                         Icons.verified,
                         color: AppColors.pine,
@@ -91,7 +91,7 @@ class HomeTab extends StatelessWidget {
                     EmptyNote(
                       icon: Icons.add_road,
                       title: 'You have no rides posted',
-                      body: 'Post your daily route so students heading the same way can book a seat.',
+                      body: 'Post your route so riders heading the same way can book a seat.',
                       actionLabel: 'Offer a ride',
                       onAction: onOfferRide,
                     )

@@ -27,7 +27,7 @@ class AuthService {
     final user = cred.user!;
     await user.updateDisplayName(name);
 
-    if (isCampusEmail(email)) {
+    if (isUniversityEmail(email)) {
       await user.sendEmailVerification();
     }
 
@@ -72,7 +72,7 @@ class AuthService {
 
     var appUser = AppUser.fromMap(doc.id, doc.data()!);
     final verifiedNow =
-        refreshed.emailVerified && isCampusEmail(refreshed.email ?? '');
+        refreshed.emailVerified && isUniversityEmail(refreshed.email ?? '');
     if (verifiedNow != appUser.isVerified) {
       await _users.doc(refreshed.uid).update({'isVerified': verifiedNow});
       appUser = appUser.copyWith(isVerified: verifiedNow);
@@ -81,6 +81,10 @@ class AuthService {
   }
 
   static Future<void> signOut() => _auth.signOut();
+
+  /// University save karta hai ('' = koi nahi).
+  static Future<void> updateUniversity(String uid, String university) =>
+      _users.doc(uid).update({'university': university});
 
   /// Profile photo save karta hai ('' = photo hata do).
   static Future<void> updatePhoto(String uid, String base64Jpeg) =>

@@ -126,7 +126,7 @@ class BackgroundCheck {
         final route = data['route'] as String? ?? 'your ride';
         final time = data['time'] as String? ?? '';
         notes.add((
-          '${data['passengerName'] ?? 'A student'} booked a seat',
+          '${data['passengerName'] ?? 'A rider'} booked a seat',
           time.isEmpty ? route : '$route at $time',
         ));
       }

@@ -86,7 +86,7 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
                       ride.driverId == widget.user.uid) ...[
                     const SizedBox(height: 8),
                     Text(
-                      'Students who book this ride appear in Alerts.',
+                      'Riders who book this ride appear in Alerts.',
                       style: text.bodyMedium,
                     ),
                   ],

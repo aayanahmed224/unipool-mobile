@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../services/auth_service.dart';
 import '../services/background_check.dart';
 import '../theme.dart';
+import '../data/universities.dart';
 import '../user_data.dart';
 import '../widgets/user_avatar.dart';
 import 'auth_screen.dart';
@@ -26,6 +27,31 @@ class _ProfileTabState extends State<ProfileTab> {
   bool _working = false;
   bool _photoBusy = false;
   late String _photo = widget.user.photo;
+  late String _university = widget.user.university;
+
+  Future<void> _changeUniversity() async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _UniversityPicker(current: _university),
+    );
+    if (picked == null || picked == _university) return;
+    try {
+      await AuthService.updateUniversity(widget.user.uid, picked);
+      if (!mounted) return;
+      setState(() => _university = picked);
+      _showMessage(
+        picked.isEmpty ? 'University removed.' : 'University set to $picked.',
+      );
+    } catch (e) {
+      _showMessage(AuthService.friendlyError(e));
+    }
+  }
 
   Future<void> _changePhoto() async {
     final choice = await showModalBottomSheet<String>(
@@ -134,7 +160,7 @@ class _ProfileTabState extends State<ProfileTab> {
           context,
           MaterialPageRoute(builder: (_) => MainShell(user: fresh)),
         );
-        _showMessage('You are now a verified COMSATS member.');
+        _showMessage('Your university email is verified.');
       } else {
         _showMessage(
           'Not verified yet. Open the link in the email, then try again.',
@@ -160,7 +186,7 @@ class _ProfileTabState extends State<ProfileTab> {
   Widget build(BuildContext context) {
     final user = widget.user;
     final text = Theme.of(context).textTheme;
-    final campus = isCampusEmail(user.email);
+    final uniEmail = isUniversityEmail(user.email);
 
     return SafeArea(
       child: ListView(
@@ -240,7 +266,7 @@ class _ProfileTabState extends State<ProfileTab> {
           const SizedBox(height: 24),
           _VerificationCard(
             verified: user.isVerified,
-            campusEmail: campus,
+            universityEmail: uniEmail,
             working: _working,
             onResend: _resend,
             onCheck: _checkVerified,
@@ -255,11 +281,16 @@ class _ProfileTabState extends State<ProfileTab> {
             child: Column(
               children: [
                 _InfoRow(
-                  icon: user.isDriver
-                      ? Icons.two_wheeler
-                      : Icons.school_outlined,
+                  icon: user.isDriver ? Icons.two_wheeler : Icons.hail_outlined,
                   label: 'Account type',
-                  value: user.isDriver ? 'Driver' : 'Student',
+                  value: user.isDriver ? 'Driver' : 'Rider',
+                ),
+                const Divider(height: 1, indent: 56),
+                _InfoRow(
+                  icon: Icons.school_outlined,
+                  label: 'University (optional)',
+                  value: _university.isEmpty ? 'Not set' : _university,
+                  onTap: _changeUniversity,
                 ),
                 if (user.isDriver) ...[
                   const Divider(height: 1, indent: 56),
@@ -301,14 +332,14 @@ class _ProfileTabState extends State<ProfileTab> {
 
 class _VerificationCard extends StatelessWidget {
   final bool verified;
-  final bool campusEmail;
+  final bool universityEmail;
   final bool working;
   final VoidCallback onResend;
   final VoidCallback onCheck;
 
   const _VerificationCard({
     required this.verified,
-    required this.campusEmail,
+    required this.universityEmail,
     required this.working,
     required this.onResend,
     required this.onCheck,
@@ -321,15 +352,14 @@ class _VerificationCard extends StatelessWidget {
     final String title;
     final String body;
     if (verified) {
-      title = 'Verified COMSATS member';
+      title = 'Verified university email';
       body = 'Others see a green badge next to your name.';
-    } else if (campusEmail) {
-      title = 'Verify your COMSATS email';
-      body = 'Open the link we sent to your @cuwah.edu.pk inbox to get the green badge.';
+    } else if (universityEmail) {
+      title = 'Verify your university email';
+      body = 'Open the link we sent to your university inbox to get the green badge.';
     } else {
       title = 'Standard member';
-      body =
-          'Sign up with your @cuwah.edu.pk email to become a verified member.';
+      body = 'Accounts made with a university email (.edu.pk) get a green Verified badge.';
     }
 
     return Container(
@@ -354,7 +384,7 @@ class _VerificationCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(body, style: text.bodyMedium),
-          if (!verified && campusEmail) ...[
+          if (!verified && universityEmail) ...[
             const SizedBox(height: 12),
             Row(
               children: [
@@ -387,11 +417,13 @@ class _InfoRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
+  final VoidCallback? onTap;
 
   const _InfoRow({
     required this.icon,
     required this.label,
     required this.value,
+    this.onTap,
   });
 
   @override
@@ -401,6 +433,94 @@ class _InfoRow extends StatelessWidget {
       leading: Icon(icon, color: AppColors.pine),
       title: Text(label, style: text.bodyMedium),
       subtitle: Text(value, style: text.titleMedium),
+      trailing: onTap == null
+          ? null
+          : const Icon(Icons.chevron_right, color: AppColors.slate),
+      onTap: onTap,
+    );
+  }
+}
+
+/// Searchable list of universities, plus "No university".
+class _UniversityPicker extends StatefulWidget {
+  final String current;
+
+  const _UniversityPicker({required this.current});
+
+  @override
+  State<_UniversityPicker> createState() => _UniversityPickerState();
+}
+
+class _UniversityPickerState extends State<_UniversityPicker> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final list = universities
+        .where((u) => u.toLowerCase().contains(_q.toLowerCase()))
+        .toList();
+
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.75,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+              child: Text('Your university', style: text.headlineMedium),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+              child: Text(
+                'Optional. Riders from the same university see it on your profile.',
+                style: text.bodyMedium,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+              child: TextField(
+                autofocus: false,
+                onChanged: (v) => setState(() => _q = v),
+                decoration: const InputDecoration(
+                  hintText: 'Search universities',
+                  prefixIcon: Icon(Icons.search),
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.block, color: AppColors.slate),
+                    title: const Text('No university'),
+                    trailing: widget.current.isEmpty
+                        ? const Icon(Icons.check, color: AppColors.pine)
+                        : null,
+                    onTap: () => Navigator.pop(context, ''),
+                  ),
+                  for (final u in list)
+                    ListTile(
+                      leading: const Icon(
+                        Icons.school_outlined,
+                        color: AppColors.pine,
+                      ),
+                      title: Text(u),
+                      trailing: widget.current == u
+                          ? const Icon(Icons.check, color: AppColors.pine)
+                          : null,
+                      onTap: () => Navigator.pop(context, u),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

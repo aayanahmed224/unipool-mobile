@@ -112,7 +112,7 @@ class _IntroScreenState extends State<IntroScreen>
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Campus rides, shared.',
+                          'Share the ride. Split the fuel.',
                           style: GoogleFonts.barlow(
                             fontSize: 17,
                             color: Colors.white.withValues(alpha: 0.8),

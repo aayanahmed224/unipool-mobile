@@ -3,12 +3,12 @@ import 'package:latlong2/latlong.dart';
 
 import 'data/locations.dart';
 
-/// Official COMSATS Wah email domain. Isi domain wale (verified) emails ko
-/// green "Verified Campus Member" badge milta hai.
-const String campusEmailDomain = '@cuwah.edu.pk';
-
-bool isCampusEmail(String email) =>
-    email.trim().toLowerCase().endsWith(campusEmailDomain);
+/// University email (Pakistan: *.edu.pk). Aisi email verify ho jaye to
+/// green "Verified" badge milta hai. Kisi bhi university ke liye.
+bool isUniversityEmail(String email) {
+  final e = email.trim().toLowerCase();
+  return e.endsWith('.edu.pk') || e.endsWith('.edu');
+}
 
 /// Firestore collection: users/{uid}
 class AppUser {
@@ -19,6 +19,7 @@ class AppUser {
   final String vehicle; // Sirf driver ke liye (e.g. Honda CG 125)
   final bool isVerified;
   final String photo; // Profile photo: chhoti JPEG, base64 mein ('' = koi nahi)
+  final String university; // Optional ('' = nahi chuni)
 
   AppUser({
     required this.uid,
@@ -28,11 +29,11 @@ class AppUser {
     this.vehicle = '',
     this.isVerified = false,
     this.photo = '',
+    this.university = '',
   });
 
   /// Purane UI ke liye label, e.g. "Driver • Honda CG 125"
-  String get roleLabel =>
-      isDriver ? 'Driver • $vehicle' : 'Passenger • Student';
+  String get roleLabel => isDriver ? 'Driver, $vehicle' : 'Rider';
 
   Map<String, dynamic> toMap() => {
     'name': name,
@@ -40,6 +41,7 @@ class AppUser {
     'isDriver': isDriver,
     'vehicle': vehicle,
     'isVerified': isVerified,
+    'university': university,
   };
 
   factory AppUser.fromMap(String uid, Map<String, dynamic> data) => AppUser(
@@ -50,17 +52,20 @@ class AppUser {
     vehicle: data['vehicle'] as String? ?? '',
     isVerified: data['isVerified'] as bool? ?? false,
     photo: data['photo'] as String? ?? '',
+    university: data['university'] as String? ?? '',
   );
 
-  AppUser copyWith({bool? isVerified, String? photo}) => AppUser(
-    uid: uid,
-    name: name,
-    email: email,
-    isDriver: isDriver,
-    vehicle: vehicle,
-    isVerified: isVerified ?? this.isVerified,
-    photo: photo ?? this.photo,
-  );
+  AppUser copyWith({bool? isVerified, String? photo, String? university}) =>
+      AppUser(
+        uid: uid,
+        name: name,
+        email: email,
+        isDriver: isDriver,
+        vehicle: vehicle,
+        isVerified: isVerified ?? this.isVerified,
+        photo: photo ?? this.photo,
+        university: university ?? this.university,
+      );
 }
 
 /// Firestore collection: rides/{rideId}

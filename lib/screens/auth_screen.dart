@@ -66,7 +66,7 @@ class _AuthScreenState extends State<AuthScreen> {
           _showMessage(
             user.isDriver
                 ? 'This is a driver account. Switch to Driver above.'
-                : 'This is a student account. Switch to Student above.',
+                : 'This is a rider account. Switch to Rider above.',
           );
           return;
         }
@@ -79,8 +79,8 @@ class _AuthScreenState extends State<AuthScreen> {
           vehicle: _isDriver ? vehicle : '',
         );
         _showMessage(
-          isCampusEmail(email)
-              ? 'Account created. Check your COMSATS inbox to get verified.'
+          isUniversityEmail(email)
+              ? 'Account created. Check your university inbox to get verified.'
               : 'Account created.',
         );
       }
@@ -99,7 +99,7 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final role = _isDriver ? 'driver' : 'student';
+    final role = _isDriver ? 'driver' : 'rider';
 
     // Green header ke upar status bar icons safed
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -119,8 +119,8 @@ class _AuthScreenState extends State<AuthScreen> {
                       segments: const [
                         ButtonSegment(
                           value: false,
-                          icon: Icon(Icons.school_outlined),
-                          label: Text('Student'),
+                          icon: Icon(Icons.hail_outlined),
+                          label: Text('Rider'),
                         ),
                         ButtonSegment(
                           value: true,
@@ -173,9 +173,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       keyboardType: TextInputType.emailAddress,
                       decoration: InputDecoration(
                         labelText: 'Email',
-                        helperText: _isLogin
-                            ? null
-                            : 'Use your @cuwah.edu.pk email to get verified',
+                        helperText: _isLogin ? null : 'Use a university email (.edu.pk) to get a Verified badge',
                         prefixIcon: const Icon(Icons.mail_outline),
                       ),
                     ),
@@ -285,7 +283,7 @@ class _Header extends StatelessWidget {
           ),
           const SizedBox(height: 22),
           Text(
-            'Share the ride to campus.\nSplit the fuel.',
+            'Share the ride.\nSplit the fuel.',
             style: GoogleFonts.barlow(
               fontSize: 22,
               fontWeight: FontWeight.w500,
@@ -322,7 +320,7 @@ class _RouteStrip extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Text('Taxila', style: label),
+        Text('Pickup', style: label),
         const SizedBox(width: 8),
         Expanded(
           child: Container(
@@ -331,7 +329,7 @@ class _RouteStrip extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Text('COMSATS Wah', style: label),
+        Text('Destination', style: label),
         const SizedBox(width: 6),
         const Icon(Icons.location_on, color: AppColors.signal, size: 20),
       ],

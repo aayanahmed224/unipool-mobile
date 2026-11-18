@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../data/locations.dart';
 import '../services/auth_service.dart';
 import '../services/place_service.dart';
 import '../services/ride_service.dart';
@@ -33,7 +32,7 @@ class _OfferRideForm extends StatefulWidget {
 
 class _OfferRideFormState extends State<_OfferRideForm> {
   Place? _from;
-  Place? _to = Place(campusLocation, campusPlaces[campusLocation]!);
+  Place? _to;
   TimeOfDay _time = const TimeOfDay(hour: 8, minute: 0);
   int _seats = 1;
   late final _fareCtrl = TextEditingController(text: '100');

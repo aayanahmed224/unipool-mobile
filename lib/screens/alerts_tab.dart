@@ -35,7 +35,7 @@ class AlertsTab extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             user.isDriver
-                ? 'Students who booked a seat on your rides.'
+                ? 'Riders who booked a seat on your rides.'
                 : 'Seats you have booked.',
             style: text.bodyLarge?.copyWith(color: AppColors.slate),
           ),
@@ -47,7 +47,7 @@ class AlertsTab extends StatelessWidget {
               icon: Icons.notifications_none,
               title: 'Nothing here yet',
               body: user.isDriver
-                  ? 'When a student books a seat on your ride, you will see it here.'
+                  ? 'When a rider books a seat on your ride, you will see it here.'
                   : 'When you book a seat, the confirmation shows up here.',
             )
           else
