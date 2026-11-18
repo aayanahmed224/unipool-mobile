@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart' show TimeOfDay;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
@@ -21,7 +22,7 @@ import 'notification_service.dart';
 void backgroundDispatcher() {
   Workmanager().executeTask((task, input) async {
     try {
-      await BackgroundCheck.run();
+      await BackgroundCheck.run(test: input?['test'] == true);
     } catch (e) {
       debugPrint('UniPool background check failed: $e');
     }
@@ -58,6 +59,18 @@ class BackgroundCheck {
     );
   }
 
+  /// Sirf testing (debug): ~20 sec baad background check chalao aur
+  /// "working" wali notification hamesha dikhao.
+  static Future<void> scheduleTest() async {
+    await Workmanager().registerOneOffTask(
+      '$taskName-test',
+      taskName,
+      initialDelay: const Duration(seconds: 20),
+      existingWorkPolicy: ExistingWorkPolicy.replace,
+      inputData: {'test': true},
+    );
+  }
+
   /// Khuli app ne jo kuch dikha diya, background dobara na dikhaye.
   static Future<void> markSeenNow({
     Iterable<String> cancelledRideIds = const [],
@@ -73,7 +86,7 @@ class BackgroundCheck {
     }
   }
 
-  static Future<void> run() async {
+  static Future<void> run({bool test = false}) async {
     WidgetsFlutterBinding.ensureInitialized();
     DartPluginRegistrant.ensureInitialized();
     await Firebase.initializeApp();
@@ -92,6 +105,14 @@ class BackgroundCheck {
     final isDriver = profile.data()?['isDriver'] as bool? ?? false;
 
     final notes = <(String, String)>[];
+    if (test) {
+      final t = TimeOfDay.fromDateTime(now);
+      notes.add((
+        'Background check is working',
+        'Checked rides for ${profile.data()?['name'] ?? 'you'} at '
+            '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}.',
+      ));
+    }
 
     if (isDriver) {
       final snap = await db

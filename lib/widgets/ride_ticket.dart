@@ -15,12 +15,16 @@ class RideList extends StatefulWidget {
   final Set<String> bookedRideIds;
   final bool openDetailsOnTap;
 
+  /// Ride ke upar chhoti line, e.g. "Starts 1.2 km from your pickup"
+  final Map<String, String> notes;
+
   const RideList({
     super.key,
     required this.rides,
     required this.user,
     required this.bookedRideIds,
     this.openDetailsOnTap = true,
+    this.notes = const {},
   });
 
   @override
@@ -83,7 +87,27 @@ class _RideListState extends State<RideList> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        for (final ride in widget.rides)
+        for (final ride in widget.rides) ...[
+          if ((widget.notes[ride.id] ?? '').isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.near_me, size: 16, color: AppColors.pine),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      widget.notes[ride.id]!,
+                      style: GoogleFonts.barlow(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.pine,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.only(bottom: 14),
             child: RideTicket(
@@ -101,6 +125,7 @@ class _RideListState extends State<RideList> {
                   : null,
             ),
           ),
+        ],
       ],
     );
   }

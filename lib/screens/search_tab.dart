@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 
-import '../data/locations.dart';
 import '../services/auth_service.dart';
+import '../services/place_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
+import '../widgets/place_field.dart';
 import '../widgets/ride_ticket.dart';
 import '../widgets/state_views.dart';
 
-/// Route Search: pick From and To, see matching rides live.
+/// Route Search: choose pickup and/or drop-off on the map and see rides that
+/// start and end nearby, closest first. Results update live.
 class SearchTab extends StatefulWidget {
   final AppUser user;
   final Stream<List<RidePool>> rides;
@@ -25,16 +27,29 @@ class SearchTab extends StatefulWidget {
 }
 
 class _SearchTabState extends State<SearchTab> {
-  String? _from; // null = anywhere
-  String? _to = campusLocation;
+  Place? _from; // null = anywhere
+  Place? _to;
+  double _radiusKm = 5;
 
-  bool _matches(RidePool r) {
-    bool same(String a, String b) =>
-        a.toLowerCase().contains(b.toLowerCase()) ||
-        b.toLowerCase().contains(a.toLowerCase());
-    final fromOk = _from == null || same(r.from, _from!);
-    final toOk = _to == null || same(r.to, _to!);
-    return fromOk && toOk;
+  static const _radii = [2.0, 5.0, 10.0];
+
+  /// Ride kitni door hai: (pickup se km, drop-off se km). null = match nahi.
+  (double?, double?)? _distances(RidePool r) {
+    double? dFrom;
+    double? dTo;
+    if (_from != null) {
+      final s = r.start;
+      if (s == null) return null;
+      dFrom = PlaceService.km(s, _from!.point);
+      if (dFrom > _radiusKm) return null;
+    }
+    if (_to != null) {
+      final e = r.end;
+      if (e == null) return null;
+      dTo = PlaceService.km(e, _to!.point);
+      if (dTo > _radiusKm) return null;
+    }
+    return (dFrom, dTo);
   }
 
   void _swap() => setState(() {
@@ -42,6 +57,18 @@ class _SearchTabState extends State<SearchTab> {
     _from = _to;
     _to = t;
   });
+
+  String _note((double?, double?) d) {
+    String f(double km) =>
+        km < 1 ? '${(km * 1000).round()} m' : '${km.toStringAsFixed(1)} km';
+    final parts = [
+      if (d.$1 != null) 'Starts ${f(d.$1!)} from your pickup',
+      if (d.$2 != null) 'ends ${f(d.$2!)} from your drop-off',
+    ];
+    if (parts.isEmpty) return '';
+    final s = parts.join(', ');
+    return s[0].toUpperCase() + s.substring(1);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,9 +78,19 @@ class _SearchTabState extends State<SearchTab> {
       child: StreamBuilder<List<RidePool>>(
         stream: widget.rides,
         builder: (context, snap) {
-          final results = (snap.data ?? const <RidePool>[])
-              .where(_matches)
-              .toList();
+          final matched = <(RidePool, (double?, double?))>[];
+          for (final r in snap.data ?? const <RidePool>[]) {
+            final d = _distances(r);
+            if (d != null) matched.add((r, d));
+          }
+          // Sab se qareeb pehle
+          matched.sort(
+            (a, b) => ((a.$2.$1 ?? 0) + (a.$2.$2 ?? 0)).compareTo(
+              (b.$2.$1 ?? 0) + (b.$2.$2 ?? 0),
+            ),
+          );
+          final results = [for (final m in matched) m.$1];
+          final notes = {for (final m in matched) m.$1.id: _note(m.$2)};
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
@@ -61,7 +98,7 @@ class _SearchTabState extends State<SearchTab> {
               Text('Find a ride', style: text.headlineMedium),
               const SizedBox(height: 4),
               Text(
-                'Choose where you start and where you want to go.',
+                'Pick your start and destination on the map. Rides that start and end nearby show up here.',
                 style: text.bodyLarge?.copyWith(color: AppColors.slate),
               ),
               const SizedBox(height: 20),
@@ -72,35 +109,62 @@ class _SearchTabState extends State<SearchTab> {
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: AppColors.line),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            children: [
+                              PlaceField(
+                                label: 'Pickup',
+                                isPickup: true,
+                                value: _from,
+                                emptyText: 'Anywhere',
+                                onChanged: (p) => setState(() => _from = p),
+                                onClear: () => setState(() => _from = null),
+                              ),
+                              const SizedBox(height: 12),
+                              PlaceField(
+                                label: 'Drop-off',
+                                isPickup: false,
+                                value: _to,
+                                emptyText: 'Anywhere',
+                                onChanged: (p) => setState(() => _to = p),
+                                onClear: () => setState(() => _to = null),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          tooltip: 'Swap pickup and drop-off',
+                          onPressed: _swap,
+                          icon: const Icon(
+                            Icons.swap_vert,
+                            color: AppColors.pine,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_from != null || _to != null) ...[
+                      const SizedBox(height: 12),
+                      Text('Search within', style: text.bodyMedium),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
                         children: [
-                          _LocationField(
-                            label: 'From',
-                            icon: Icons.trip_origin,
-                            iconColor: AppColors.pine,
-                            value: _from,
-                            onChanged: (v) => setState(() => _from = v),
-                          ),
-                          const SizedBox(height: 12),
-                          _LocationField(
-                            label: 'To',
-                            icon: Icons.location_on,
-                            iconColor: AppColors.signal,
-                            value: _to,
-                            onChanged: (v) => setState(() => _to = v),
-                          ),
+                          for (final r in _radii)
+                            ChoiceChip(
+                              label: Text('${r.toInt()} km'),
+                              selected: _radiusKm == r,
+                              onSelected: (_) => setState(() => _radiusKm = r),
+                              selectedColor: AppColors.mint,
+                            ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton(
-                      tooltip: 'Swap From and To',
-                      onPressed: _swap,
-                      icon: const Icon(Icons.swap_vert, color: AppColors.pine),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -117,56 +181,24 @@ class _SearchTabState extends State<SearchTab> {
               else if (snap.connectionState == ConnectionState.waiting)
                 const LoadingNote()
               else if (results.isEmpty)
-                const EmptyNote(
+                EmptyNote(
                   icon: Icons.search_off,
-                  title: 'No rides on this route yet',
-                  body: 'Try "Anywhere" in From, or check again later. Results update by themselves when a driver posts a ride.',
+                  title: 'No rides near this route yet',
+                  body: _from == null && _to == null
+                      ? 'No rides are posted right now. New rides show up here by themselves.'
+                      : 'Try a bigger distance, or clear the pickup to see every ride going to your destination.',
                 )
               else
                 RideList(
                   rides: results,
                   user: widget.user,
                   bookedRideIds: widget.bookedRideIds,
+                  notes: notes,
                 ),
             ],
           );
         },
       ),
-    );
-  }
-}
-
-class _LocationField extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final Color iconColor;
-  final String? value;
-  final ValueChanged<String?> onChanged;
-
-  const _LocationField({
-    required this.label,
-    required this.icon,
-    required this.iconColor,
-    required this.value,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return DropdownButtonFormField<String?>(
-      key: ValueKey('$label-$value'),
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon, color: iconColor),
-      ),
-      items: [
-        const DropdownMenuItem<String?>(value: null, child: Text('Anywhere')),
-        for (final place in campusLocations)
-          DropdownMenuItem<String?>(value: place, child: Text(place)),
-      ],
-      onChanged: onChanged,
     );
   }
 }

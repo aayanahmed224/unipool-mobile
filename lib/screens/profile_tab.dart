@@ -1,10 +1,12 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../services/auth_service.dart';
+import '../services/background_check.dart';
 import '../theme.dart';
 import '../user_data.dart';
 import '../widgets/user_avatar.dart';
@@ -270,6 +272,20 @@ class _ProfileTabState extends State<ProfileTab> {
               ],
             ),
           ),
+          if (kDebugMode) ...[
+            const SizedBox(height: 16),
+            // Sirf debug build: background notification ka test
+            TextButton.icon(
+              onPressed: () async {
+                await BackgroundCheck.scheduleTest();
+                _showMessage(
+                  'Minimize the app. A test notification arrives in about 20 seconds.',
+                );
+              },
+              icon: const Icon(Icons.bug_report_outlined),
+              label: const Text('Test background notification'),
+            ),
+          ],
           const SizedBox(height: 28),
           OutlinedButton.icon(
             onPressed: _logout,

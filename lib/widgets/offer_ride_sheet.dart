@@ -3,9 +3,11 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../data/locations.dart';
 import '../services/auth_service.dart';
+import '../services/place_service.dart';
 import '../services/ride_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
+import 'place_field.dart';
 
 Future<void> showOfferRideSheet(BuildContext context, AppUser driver) {
   return showModalBottomSheet<void>(
@@ -30,8 +32,8 @@ class _OfferRideForm extends StatefulWidget {
 }
 
 class _OfferRideFormState extends State<_OfferRideForm> {
-  String? _from;
-  String _to = campusLocation;
+  Place? _from;
+  Place? _to = Place(campusLocation, campusPlaces[campusLocation]!);
   TimeOfDay _time = const TimeOfDay(hour: 8, minute: 0);
   int _seats = 1;
   late final _fareCtrl = TextEditingController(text: '100');
@@ -52,15 +54,19 @@ class _OfferRideFormState extends State<_OfferRideForm> {
 
   Future<void> _post() async {
     final messenger = ScaffoldMessenger.of(context);
-    if (_from == null) {
+    if (_from == null || _to == null) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Choose where the ride starts.')),
+        const SnackBar(
+          content: Text('Choose the pickup and drop-off on the map.'),
+        ),
       );
       return;
     }
-    if (_from == _to) {
+    if (PlaceService.km(_from!.point, _to!.point) < 0.3) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('From and To must be different places.')),
+        const SnackBar(
+          content: Text('Pickup and drop-off are too close. Pick two places.'),
+        ),
       );
       return;
     }
@@ -78,8 +84,10 @@ class _OfferRideFormState extends State<_OfferRideForm> {
         RidePool(
           driverId: widget.driver.uid,
           driverName: widget.driver.name,
-          from: _from!,
-          to: _to,
+          from: _from!.name,
+          to: _to!.name,
+          fromPoint: _from!.point,
+          toPoint: _to!.point,
           time: _time.format(context),
           vehicle: _vehicleCtrl.text.trim().isEmpty
               ? 'Vehicle'
@@ -91,7 +99,7 @@ class _OfferRideFormState extends State<_OfferRideForm> {
       if (!mounted) return;
       Navigator.pop(context);
       messenger.showSnackBar(
-        const SnackBar(content: Text('Ride posted. Students can book now.')),
+        const SnackBar(content: Text('Ride posted. Riders can book now.')),
       );
     } catch (e) {
       messenger.showSnackBar(
@@ -129,36 +137,22 @@ class _OfferRideFormState extends State<_OfferRideForm> {
             Text('Offer a ride', style: text.headlineMedium),
             const SizedBox(height: 4),
             Text(
-              'Students on the same route can book your empty seats.',
+              'Riders on the same route can book your empty seats.',
               style: text.bodyLarge?.copyWith(color: AppColors.slate),
             ),
             const SizedBox(height: 20),
-            DropdownButtonFormField<String>(
-              initialValue: _from,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'From',
-                prefixIcon: Icon(Icons.trip_origin, color: AppColors.pine),
-              ),
-              items: [
-                for (final p in campusLocations)
-                  DropdownMenuItem(value: p, child: Text(p)),
-              ],
-              onChanged: (v) => setState(() => _from = v),
+            PlaceField(
+              label: 'Pickup',
+              isPickup: true,
+              value: _from,
+              onChanged: (p) => setState(() => _from = p),
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _to,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'To',
-                prefixIcon: Icon(Icons.location_on, color: AppColors.signal),
-              ),
-              items: [
-                for (final p in campusLocations)
-                  DropdownMenuItem(value: p, child: Text(p)),
-              ],
-              onChanged: (v) => setState(() => _to = v ?? _to),
+            PlaceField(
+              label: 'Drop-off',
+              isPickup: false,
+              value: _to,
+              onChanged: (p) => setState(() => _to = p),
             ),
             const SizedBox(height: 12),
             Row(

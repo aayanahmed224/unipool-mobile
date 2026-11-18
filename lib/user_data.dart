@@ -1,4 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:latlong2/latlong.dart';
+
+import 'data/locations.dart';
 
 /// Official COMSATS Wah email domain. Isi domain wale (verified) emails ko
 /// green "Verified Campus Member" badge milta hai.
@@ -73,6 +76,14 @@ class RidePool {
   final int seatsLeft;
   final int pricePerSeat;
 
+  /// Map se chuni gayi exact jagahen (purane rides mein null hoti hain)
+  final LatLng? fromPoint;
+  final LatLng? toPoint;
+
+  /// Map par dikhane ke liye: exact point, warna naam se andaza
+  LatLng? get start => fromPoint ?? coordsFor(from);
+  LatLng? get end => toPoint ?? coordsFor(to);
+
   RidePool({
     this.id = '',
     required this.driverId,
@@ -83,6 +94,8 @@ class RidePool {
     required this.vehicle,
     required this.seatsLeft,
     required this.pricePerSeat,
+    this.fromPoint,
+    this.toPoint,
     String? route,
   }) : route = route ?? '$from to $to';
 
@@ -96,6 +109,10 @@ class RidePool {
     'vehicle': vehicle,
     'seatsLeft': seatsLeft,
     'pricePerSeat': pricePerSeat,
+    if (fromPoint != null)
+      'fromGeo': GeoPoint(fromPoint!.latitude, fromPoint!.longitude),
+    if (toPoint != null)
+      'toGeo': GeoPoint(toPoint!.latitude, toPoint!.longitude),
     'createdAt': FieldValue.serverTimestamp(),
   };
 
@@ -115,8 +132,13 @@ class RidePool {
       vehicle: data['vehicle'] as String? ?? '',
       seatsLeft: (data['seatsLeft'] as num?)?.toInt() ?? 0,
       pricePerSeat: (data['pricePerSeat'] as num?)?.toInt() ?? 0,
+      fromPoint: _toLatLng(data['fromGeo']),
+      toPoint: _toLatLng(data['toGeo']),
     );
   }
+
+  static LatLng? _toLatLng(Object? v) =>
+      v is GeoPoint ? LatLng(v.latitude, v.longitude) : null;
 }
 
 /// Firestore collection: bookings/{rideId}_{passengerUid}

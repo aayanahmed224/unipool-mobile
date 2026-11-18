@@ -20,19 +20,20 @@ class RouteMap extends StatelessWidget {
   Widget build(BuildContext context) {
     final lines = <(LatLng, LatLng)>[];
     for (final r in rides) {
-      final a = coordsFor(r.from);
-      final b = coordsFor(r.to);
+      final a = r.start;
+      final b = r.end;
       if (a != null && b != null) lines.add((a, b));
     }
 
-    final campus = campusPlaces[campusLocation]!;
+    // Koi ride na ho to default jagah (COMSATS Wah) dikhao
+    final fallback = campusPlaces[campusLocation]!;
     final points = <LatLng>{
-      campus,
       for (final l in lines) ...[l.$1, l.$2],
     }.toList();
+    if (points.isEmpty) points.add(fallback);
 
     final starts = {for (final l in lines) l.$1};
-    final ends = {campus, for (final l in lines) l.$2};
+    final ends = {for (final l in lines) l.$2};
 
     // Widget ke asal size se zoom nikalte hain taake saare points nazar aayen
     return LayoutBuilder(
