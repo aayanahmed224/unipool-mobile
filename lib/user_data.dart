@@ -153,6 +153,7 @@ class Booking {
   final String driverId;
   final String passengerId;
   final String passengerName;
+  final String passengerPhone; // '' agar rider ne number nahi diya
   final String route;
   final String time;
   final DateTime? createdAt;
@@ -163,6 +164,7 @@ class Booking {
     required this.driverId,
     required this.passengerId,
     required this.passengerName,
+    this.passengerPhone = '',
     required this.route,
     required this.time,
     this.createdAt,
@@ -176,6 +178,7 @@ class Booking {
       driverId: data['driverId'] as String? ?? '',
       passengerId: data['passengerId'] as String? ?? '',
       passengerName: data['passengerName'] as String? ?? '',
+      passengerPhone: data['passengerPhone'] as String? ?? '',
       route: data['route'] as String? ?? '',
       time: data['time'] as String? ?? '',
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),

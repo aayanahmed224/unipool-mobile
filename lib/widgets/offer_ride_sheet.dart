@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/auth_service.dart';
+import '../services/contact_service.dart';
 import '../services/place_service.dart';
 import '../services/ride_service.dart';
 import '../theme.dart';
@@ -79,7 +80,11 @@ class _OfferRideFormState extends State<_OfferRideForm> {
 
     setState(() => _posting = true);
     try {
+      final timeText = _time.format(context);
+      final myPhone = await ContactService.myPhone(widget.driver.uid)
+          .catchError((_) => '');
       await RideService.addRide(
+        driverPhone: myPhone,
         RidePool(
           driverId: widget.driver.uid,
           driverName: widget.driver.name,
@@ -87,7 +92,7 @@ class _OfferRideFormState extends State<_OfferRideForm> {
           to: _to!.name,
           fromPoint: _from!.point,
           toPoint: _to!.point,
-          time: _time.format(context),
+          time: timeText,
           vehicle: _vehicleCtrl.text.trim().isEmpty
               ? 'Vehicle'
               : _vehicleCtrl.text.trim(),

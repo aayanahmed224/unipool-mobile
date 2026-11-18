@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../services/auth_service.dart';
 import '../services/background_check.dart';
+import '../services/contact_service.dart';
 import '../theme.dart';
 import '../data/universities.dart';
 import '../user_data.dart';
@@ -28,6 +29,76 @@ class _ProfileTabState extends State<ProfileTab> {
   bool _photoBusy = false;
   late String _photo = widget.user.photo;
   late String _university = widget.user.university;
+  String? _phone; // null = abhi load ho raha hai
+
+  @override
+  void initState() {
+    super.initState();
+    ContactService.myPhone(widget.user.uid)
+        .then((p) {
+          if (mounted) setState(() => _phone = p);
+        })
+        .catchError((_) {
+          if (mounted) setState(() => _phone = '');
+        });
+  }
+
+  Future<void> _editPhone() async {
+    final ctrl = TextEditingController(
+      text: (_phone ?? '').isEmpty ? '' : ContactService.pretty(_phone!),
+    );
+    final entered = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Mobile number'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Only people you share a ride with can see it, so you can call each other.',
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                hintText: '0300 1234567',
+                prefixIcon: Icon(Icons.phone_outlined),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, ctrl.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (entered == null) return;
+    final phone = entered.isEmpty ? '' : ContactService.normalize(entered);
+    if (phone == null) {
+      _showMessage('Enter a mobile number like 0300 1234567.');
+      return;
+    }
+    try {
+      await ContactService.saveMyPhone(widget.user.uid, phone);
+      if (!mounted) return;
+      setState(() => _phone = phone);
+      _showMessage(
+        phone.isEmpty ? 'Mobile number removed.' : 'Mobile number saved.',
+      );
+    } catch (e) {
+      _showMessage(AuthService.friendlyError(e));
+    }
+  }
 
   Future<void> _changeUniversity() async {
     final picked = await showModalBottomSheet<String>(
@@ -284,6 +355,17 @@ class _ProfileTabState extends State<ProfileTab> {
                   icon: user.isDriver ? Icons.two_wheeler : Icons.hail_outlined,
                   label: 'Account type',
                   value: user.isDriver ? 'Driver' : 'Rider',
+                ),
+                const Divider(height: 1, indent: 56),
+                _InfoRow(
+                  icon: Icons.phone_outlined,
+                  label: 'Mobile number',
+                  value: _phone == null
+                      ? 'Loading…'
+                      : _phone!.isEmpty
+                      ? 'Add so riders can call you'
+                      : ContactService.pretty(_phone!),
+                  onTap: _phone == null ? null : _editPhone,
                 ),
                 const Divider(height: 1, indent: 56),
                 _InfoRow(

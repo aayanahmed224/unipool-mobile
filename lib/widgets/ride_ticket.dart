@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../screens/ride_details_screen.dart';
 import '../services/auth_service.dart';
+import '../services/contact_service.dart';
 import '../services/ride_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
@@ -42,7 +43,14 @@ class _RideListState extends State<RideList> {
   Future<void> _book(RidePool ride) async {
     setState(() => _busy.add(ride.id));
     try {
-      await RideService.bookSeat(ride: ride, passenger: widget.user);
+      // Rider ka number booking ke saath (sirf driver dekh sakta hai)
+      final myPhone = await ContactService.myPhone(widget.user.uid)
+          .catchError((_) => '');
+      await RideService.bookSeat(
+        ride: ride,
+        passenger: widget.user,
+        passengerPhone: myPhone,
+      );
       _showMessage('Seat booked with ${ride.driverName}.');
     } on BookingException catch (e) {
       _showMessage(e.message);

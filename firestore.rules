@@ -34,6 +34,24 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // users/{uid}/private/contact: apna phone number, sirf owner
+    match /users/{uid}/private/{doc} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // rides/{rideId}/private/contact: driver ka number. Driver likhe;
+    // driver khud aur jis rider ki us ride par booking ho, wahi parh sake
+    match /rides/{rideId}/private/{doc} {
+      function rideDriver() {
+        return get(/databases/$(database)/documents/rides/$(rideId)).data.driverId;
+      }
+      allow read: if signedIn() && (
+        rideDriver() == request.auth.uid
+        || exists(/databases/$(database)/documents/bookings/$(rideId + '_' + request.auth.uid))
+      );
+      allow write: if signedIn() && rideDriver() == request.auth.uid;
+    }
+
     // rides/{rideId}
     match /rides/{rideId} {
       allow read: if signedIn();

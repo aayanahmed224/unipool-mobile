@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../user_data.dart';
+import 'contact_service.dart';
 
 /// Rides aur bookings ka Firestore logic.
 ///
@@ -20,7 +21,14 @@ class RideService {
       .snapshots()
       .map((snap) => snap.docs.map(RidePool.fromDoc).toList());
 
-  static Future<void> addRide(RidePool ride) => _rides.add(ride.toMap());
+  /// Ride post karta hai; driver ka number ho to ride ke saath private
+  /// rakhta hai (sirf booked riders dekh sakte hain).
+  static Future<void> addRide(RidePool ride, {String driverPhone = ''}) async {
+    final ref = await _rides.add(ride.toMap());
+    if (driverPhone.isNotEmpty) {
+      await ContactService.attachToRide(ref.id, driverPhone);
+    }
+  }
 
   /// Student: apni bookings. Driver: uski rides par hone wali bookings.
   /// Newest pehle (client-side sort, taake composite index na chahiye).
@@ -49,6 +57,7 @@ class RideService {
   static Future<void> bookSeat({
     required RidePool ride,
     required AppUser passenger,
+    String passengerPhone = '',
   }) {
     final rideRef = _rides.doc(ride.id);
     final bookingRef = _bookings.doc('${ride.id}_${passenger.uid}');
@@ -75,6 +84,7 @@ class RideService {
         'passengerName': passenger.name,
         'route': ride.route,
         'time': ride.time,
+        if (passengerPhone.isNotEmpty) 'passengerPhone': passengerPhone,
         'createdAt': FieldValue.serverTimestamp(),
       });
     });

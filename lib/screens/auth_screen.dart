@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/auth_service.dart';
+import '../services/contact_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
 import '../widgets/uni_logo.dart';
@@ -25,9 +26,11 @@ class _AuthScreenState extends State<AuthScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _vehicleController = TextEditingController();
+  final _phoneController = TextEditingController();
 
   @override
   void dispose() {
+    _phoneController.dispose();
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -54,6 +57,15 @@ class _AuthScreenState extends State<AuthScreen> {
       _showMessage('Add your vehicle, for example Honda CG 125.');
       return;
     }
+    // Phone optional hai, lekin likha ho to sahi hona chahiye
+    final phoneText = _phoneController.text.trim();
+    final phone = phoneText.isEmpty ? '' : ContactService.normalize(phoneText);
+    if (!_isLogin && phone == null) {
+      _showMessage(
+        'Enter a mobile number like 0300 1234567, or leave it empty.',
+      );
+      return;
+    }
 
     setState(() => _isLoading = true);
     try {
@@ -78,6 +90,9 @@ class _AuthScreenState extends State<AuthScreen> {
           isDriver: _isDriver,
           vehicle: _isDriver ? vehicle : '',
         );
+        if (phone != null && phone.isNotEmpty) {
+          await ContactService.saveMyPhone(user.uid, phone).catchError((_) {});
+        }
         _showMessage(
           isUniversityEmail(email)
               ? 'Account created. Check your university inbox to get verified.'
@@ -93,6 +108,60 @@ class _AuthScreenState extends State<AuthScreen> {
       _showMessage(AuthService.friendlyError(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  /// Email par password reset link (Firebase, free).
+  Future<void> _forgotPassword() async {
+    final ctrl = TextEditingController(text: _emailController.text.trim());
+    final email = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reset your password'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Enter the email you signed up with. We will send a link to set a new password.',
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(
+                labelText: 'Email',
+                prefixIcon: Icon(Icons.mail_outline),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, ctrl.text.trim()),
+            child: const Text('Send link'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (email == null) return;
+    if (email.isEmpty) {
+      _showMessage('Enter your email to get a reset link.');
+      return;
+    }
+    try {
+      await AuthService.sendPasswordReset(email);
+      _showMessage(
+        'Reset link sent to $email. Check your inbox and spam folder.',
+      );
+    } catch (e) {
+      _showMessage(AuthService.friendlyError(e));
     }
   }
 
@@ -198,6 +267,34 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                       ),
                     ),
+                    if (_isLogin)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: _isLoading ? null : _forgotPassword,
+                          child: Text(
+                            'Forgot password?',
+                            style: GoogleFonts.barlow(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.pine,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (!_isLogin) ...[
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: _phoneController,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Mobile number (optional)',
+                          hintText: '0300 1234567',
+                          helperText: 'Shown only to people you share a ride with, so you can call each other',
+                          helperMaxLines: 2,
+                          prefixIcon: Icon(Icons.phone_outlined),
+                        ),
+                      ),
+                    ],
                     if (!_isLogin && _isDriver) ...[
                       const SizedBox(height: 14),
                       TextField(

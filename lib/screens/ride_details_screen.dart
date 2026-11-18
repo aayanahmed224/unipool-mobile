@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/contact_service.dart';
 import '../services/ride_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
@@ -82,6 +83,9 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
                     bookedRideIds: bookedIds,
                     openDetailsOnTap: false,
                   ),
+                  // Seat book ho chuki ho to driver ko call karne ka button
+                  if (bookedIds.contains(ride.id))
+                    _CallDriverButton(rideId: ride.id, name: ride.driverName),
                   if (widget.user.isDriver &&
                       ride.driverId == widget.user.uid) ...[
                     const SizedBox(height: 8),
@@ -116,6 +120,52 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+/// Loads the driver's number (allowed only after booking) and dials it.
+class _CallDriverButton extends StatefulWidget {
+  final String rideId;
+  final String name;
+
+  const _CallDriverButton({required this.rideId, required this.name});
+
+  @override
+  State<_CallDriverButton> createState() => _CallDriverButtonState();
+}
+
+class _CallDriverButtonState extends State<_CallDriverButton> {
+  late final Future<String> _phone = ContactService.driverPhone(widget.rideId);
+
+  @override
+  Widget build(BuildContext context) {
+    final first = widget.name.split(' ').first;
+    return FutureBuilder<String>(
+      future: _phone,
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const SizedBox.shrink();
+        }
+        final phone = snap.data ?? '';
+        if (phone.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Text(
+              '$first has not added a mobile number.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: FilledButton.icon(
+            onPressed: () => ContactService.call(phone),
+            icon: const Icon(Icons.call),
+            label: Text('Call $first, ${ContactService.pretty(phone)}'),
+          ),
+        );
+      },
     );
   }
 }

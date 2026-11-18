@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/contact_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
 import '../widgets/state_views.dart';
@@ -145,7 +146,22 @@ class _AlertTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text(_ago(booking.createdAt), style: text.bodyMedium),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(_ago(booking.createdAt), style: text.bodyMedium),
+              // Driver: rider ko call (agar rider ne number diya ho)
+              if (user.isDriver &&
+                  !cancelled &&
+                  booking.passengerPhone.isNotEmpty)
+                IconButton.filledTonal(
+                  tooltip:
+                      'Call ${booking.passengerName}, ${ContactService.pretty(booking.passengerPhone)}',
+                  onPressed: () => ContactService.call(booking.passengerPhone),
+                  icon: const Icon(Icons.call, color: AppColors.pine),
+                ),
+            ],
+          ),
         ],
       ),
     );

@@ -82,6 +82,10 @@ class AuthService {
 
   static Future<void> signOut() => _auth.signOut();
 
+  /// Password reset link email par (Firebase Auth, free).
+  static Future<void> sendPasswordReset(String email) =>
+      _auth.sendPasswordResetEmail(email: email.trim());
+
   /// University save karta hai ('' = koi nahi).
   static Future<void> updateUniversity(String uid, String university) =>
       _users.doc(uid).update({'university': university});
@@ -110,6 +114,8 @@ class AuthService {
           return 'Password must be at least 6 characters.';
         case 'network-request-failed':
           return 'No internet connection.';
+        case 'missing-email':
+          return 'Enter your email address.';
         case 'too-many-requests':
           return 'Too many attempts. Please try again later.';
         default:
