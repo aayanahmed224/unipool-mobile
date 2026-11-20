@@ -46,27 +46,53 @@ class HomeTab extends StatelessWidget {
         final active = all.where((r) => r.isActive).toList()
           ..sort((a, b) => a.when.compareTo(b.when));
 
-        return ListView(
-          padding: EdgeInsets.zero,
+        // Upar status bar ke peeche hara patta: scroll karte waqt content
+        // ghadi / battery ke neeche na dikhe
+        return Column(
           children: [
-            _Header(
-              user: user,
-              stats: user.isDriver
-                  ? _driverStats(all)
-                  : _riderStats(byId, snap.hasData),
+            Container(
+              height: MediaQuery.of(context).padding.top,
+              color: AppColors.headerTop,
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: user.isDriver
-                    ? _driverBody(context, snap, active, byId)
-                    : _riderBody(context, snap, active, byId),
+            Expanded(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: _list(context, snap, all, byId, active),
               ),
             ),
           ],
         );
       },
+    );
+  }
+
+  Widget _list(
+    BuildContext context,
+    AsyncSnapshot<List<RidePool>> snap,
+    List<RidePool> all,
+    Map<String, RidePool> byId,
+    List<RidePool> active,
+  ) {
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        _Header(
+          user: user,
+          stats: user.isDriver
+              ? _driverStats(all)
+              : _riderStats(byId, snap.hasData),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: user.isDriver
+                ? _driverBody(context, snap, active, byId)
+                : _riderBody(context, snap, active, byId),
+          ),
+        ),
+      ],
     );
   }
 
@@ -95,18 +121,19 @@ class HomeTab extends StatelessWidget {
   ) {
     final text = Theme.of(context).textTheme;
     final others = active.where((r) => r.driverId != user.uid).toList();
-    final next = bookings
-        .where(
-          (b) =>
-              tripState(b, byId[b.rideId], ridesLoaded: snap.hasData) ==
-              TripState.upcoming,
-        )
-        .toList()
-      ..sort(
-        (a, b) => (byId[a.rideId]?.when ?? DateTime(2100)).compareTo(
-          byId[b.rideId]?.when ?? DateTime(2100),
-        ),
-      );
+    final next =
+        bookings
+            .where(
+              (b) =>
+                  tripState(b, byId[b.rideId], ridesLoaded: snap.hasData) ==
+                  TripState.upcoming,
+            )
+            .toList()
+          ..sort(
+            (a, b) => (byId[a.rideId]?.when ?? DateTime(2100)).compareTo(
+              byId[b.rideId]?.when ?? DateTime(2100),
+            ),
+          );
 
     return [
       _WhereToPill(onTap: onSearchTap),
@@ -216,7 +243,8 @@ class HomeTab extends StatelessWidget {
         EmptyNote(
           icon: Icons.add_road,
           title: 'You have no upcoming rides',
-          body: 'Post your route so riders heading the same way can book a seat.',
+          body:
+              'Post your route so riders heading the same way can book a seat.',
           actionLabel: 'Offer a ride',
           onAction: onOfferRide,
         )
@@ -245,9 +273,8 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.of(context).padding.top;
     return Container(
-      padding: EdgeInsets.fromLTRB(20, top + 14, 20, 20),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -273,7 +300,10 @@ class _Header extends StatelessWidget {
               ),
               const Spacer(),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(20),
@@ -356,7 +386,9 @@ class _Header extends StatelessWidget {
             children: [
               for (var i = 0; i < stats.length; i++) ...[
                 if (i > 0) const SizedBox(width: 10),
-                Expanded(child: _Stat(value: stats[i].$1, label: stats[i].$2)),
+                Expanded(
+                  child: _Stat(value: stats[i].$1, label: stats[i].$2),
+                ),
               ],
             ],
           ),

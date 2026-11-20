@@ -315,8 +315,10 @@ class Booking {
   }
 
   /// Receipt number, e.g. UP-7F3A21
-  String get receiptNo =>
-      'UP-${id.replaceAll('_', '').substring(0, 6).toUpperCase()}';
+  String get receiptNo {
+    final s = id.replaceAll('_', '').toUpperCase();
+    return 'UP-${s.length > 6 ? s.substring(0, 6) : s}';
+  }
 
   /// Ride ka waqt guzar chuka (history / review)
   bool get isPast =>

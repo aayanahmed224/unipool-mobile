@@ -69,9 +69,18 @@ class _MyRidesTabState extends State<MyRidesTab> {
           const SizedBox(height: 16),
           SegmentedButton<_View>(
             segments: [
-              ButtonSegment(value: _View.upcoming, label: Text(label('Upcoming', _View.upcoming))),
-              ButtonSegment(value: _View.past, label: Text(label('History', _View.past))),
-              ButtonSegment(value: _View.cancelled, label: Text(label('Cancelled', _View.cancelled))),
+              ButtonSegment(
+                value: _View.upcoming,
+                label: Text(label('Upcoming', _View.upcoming)),
+              ),
+              ButtonSegment(
+                value: _View.past,
+                label: Text(label('History', _View.past)),
+              ),
+              ButtonSegment(
+                value: _View.cancelled,
+                label: Text(label('Cancelled', _View.cancelled)),
+              ),
             ],
             selected: {_view},
             showSelectedIcon: false,
@@ -99,12 +108,13 @@ class _MyRidesTabState extends State<MyRidesTab> {
               user: widget.user,
               bookedRideIds: const {},
               notes: {
-                for (final r in list)
-                  r.id: switch (riders[r.id] ?? 0) {
-                    0 => '',
-                    1 => '1 rider booked',
-                    final n => '$n riders booked',
-                  },
+                if (_view == _View.upcoming)
+                  for (final r in list)
+                    r.id: switch (riders[r.id] ?? 0) {
+                      0 => '',
+                      1 => '1 rider booked',
+                      final n => '$n riders booked',
+                    },
               },
             ),
         ],

@@ -310,23 +310,24 @@ class RideTicket extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          ride.driverName,
-                          style: text.titleMedium,
-                          overflow: TextOverflow.ellipsis,
-                        ),
                         Row(
                           children: [
                             Flexible(
                               child: Text(
-                                ride.vehicle,
-                                style: text.bodyMedium,
+                                ride.driverName,
+                                style: text.titleMedium,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             const SizedBox(width: 6),
                             RatingBadge(uid: ride.driverId, size: 12.5),
                           ],
+                        ),
+                        Text(
+                          ride.vehicle,
+                          style: text.bodyMedium,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
