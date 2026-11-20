@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import '../data/locations.dart';
 import '../theme.dart';
 import '../user_data.dart';
+import 'map_tiles.dart';
 
 /// OpenStreetMap with one line per ride: start dot -> destination pin.
 /// Lines are straight (not the road route).
@@ -64,10 +65,7 @@ class RouteMap extends StatelessWidget {
       key: ValueKey(Object.hashAll([...starts, ...ends])),
       options: options,
       children: [
-        TileLayer(
-          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          userAgentPackageName: 'com.example.unipool',
-        ),
+        const MapTiles(),
         PolylineLayer(
           polylines: [
             for (final l in lines)
@@ -99,9 +97,7 @@ class RouteMap extends StatelessWidget {
               ),
           ],
         ),
-        const SimpleAttributionWidget(
-          source: Text('OpenStreetMap contributors'),
-        ),
+        const MapCredit(),
       ],
     );
   }

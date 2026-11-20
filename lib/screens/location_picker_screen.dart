@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import '../data/locations.dart';
 import '../services/place_service.dart';
 import '../theme.dart';
+import '../widgets/map_tiles.dart';
 
 /// Opens the full-screen picker and returns the chosen [Place] (or null).
 Future<Place?> pickLocation(
@@ -175,13 +176,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
               onTap: (_, _) => _searchFocus.unfocus(),
             ),
             children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.example.unipool',
-              ),
-              const SimpleAttributionWidget(
-                source: Text('OpenStreetMap contributors'),
-              ),
+              const MapTiles(),
+              const MapCredit(),
             ],
           ),
 

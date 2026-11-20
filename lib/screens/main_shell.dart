@@ -90,6 +90,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _bookingSub?.cancel();
     _rideSub?.cancel();
+    _pages.dispose();
     InAppBanner.hide();
     super.dispose();
   }
@@ -227,9 +228,29 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   void _openTrips() => _selectTab(_tripsTab);
 
-  void _selectTab(int i) {
+  final _pages = PageController();
+
+  /// Neeche tab dabaya: page slide karke wahan
+  bool _animating = false;
+
+  Future<void> _selectTab(int i) async {
     if (i == _tab) return;
     HapticFeedback.selectionClick();
+    _onPage(i);
+    if (!_pages.hasClients) return;
+    // Beech ke pages se guzarte waqt neeche wala tab na badle
+    _animating = true;
+    await _pages.animateToPage(
+      i,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+    _animating = false;
+  }
+
+  /// Swipe se (ya tap se) page badla
+  void _onPage(int i) {
+    if (i == _tab) return;
     setState(() {
       _tab = i;
       if (i == _tripsTab) _unread = 0;
@@ -316,7 +337,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         // Home ka header hara hai: wahan safed icons
         value: _tab == 0 ? SystemUiOverlayStyle.light : ThemeController.overlay,
         child: Scaffold(
-          body: _FadeIndexedStack(index: _tab, children: tabs),
+          // Daayen / baayen swipe se tab badalta hai (har tab ki haalat yaad)
+          body: PageView(
+            controller: _pages,
+            onPageChanged: (i) {
+              if (!_animating) _onPage(i);
+            },
+            children: [for (final t in tabs) _KeepAlive(child: t)],
+          ),
           floatingActionButton: user.isDriver && _tab == 1
               ? FloatingActionButton.extended(
                   onPressed: _openOfferRide,
@@ -365,50 +393,24 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 }
 
-/// IndexedStack (har tab ki haalat yaad rehti hai) + tab badalne par
-/// halka fade aur slide.
-class _FadeIndexedStack extends StatefulWidget {
-  final int index;
-  final List<Widget> children;
+/// Page doosre tab par jaye to bhi is tab ki haalat (scroll, form) yaad rahe
+class _KeepAlive extends StatefulWidget {
+  final Widget child;
 
-  const _FadeIndexedStack({required this.index, required this.children});
+  const _KeepAlive({required this.child});
 
   @override
-  State<_FadeIndexedStack> createState() => _FadeIndexedStackState();
+  State<_KeepAlive> createState() => _KeepAliveState();
 }
 
-class _FadeIndexedStackState extends State<_FadeIndexedStack>
-    with SingleTickerProviderStateMixin {
-  late final _ctrl = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 260),
-    value: 1,
-  );
-
+class _KeepAliveState extends State<_KeepAlive>
+    with AutomaticKeepAliveClientMixin {
   @override
-  void didUpdateWidget(_FadeIndexedStack old) {
-    super.didUpdateWidget(old);
-    if (old.index != widget.index) _ctrl.forward(from: 0);
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
+  bool get wantKeepAlive => true;
 
   @override
   Widget build(BuildContext context) {
-    final curve = CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic);
-    return FadeTransition(
-      opacity: curve,
-      child: SlideTransition(
-        position: Tween(
-          begin: const Offset(0, 0.02),
-          end: Offset.zero,
-        ).animate(curve),
-        child: IndexedStack(index: widget.index, children: widget.children),
-      ),
-    );
+    super.build(context);
+    return widget.child;
   }
 }

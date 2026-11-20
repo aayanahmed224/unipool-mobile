@@ -54,7 +54,7 @@ class _BookingCardState extends State<BookingCard> {
   );
   bool _busy = false;
 
-  Booking get b => widget.booking;
+  Booking get b => widget.booking.fillFrom(widget.ride);
   bool get _iAmDriver => widget.user.isDriver;
 
   void _msg(String t) {
@@ -198,13 +198,13 @@ class _BookingCardState extends State<BookingCard> {
           ),
         ),
       ],
-      if (state != TripState.cancelled && !_iAmDriver && !b.isPaid)
+      if (state != TripState.cancelled && !_iAmDriver && !b.isPaid && b.price > 0)
         _Action(
           icon: Icons.account_balance_wallet_outlined,
           label: b.payStatus == 'sent' ? 'Paid' : 'Pay',
           onTap: () => showPaySheet(context, b),
         ),
-      if (state != TripState.cancelled && _iAmDriver && !b.isPaid)
+      if (state != TripState.cancelled && _iAmDriver && !b.isPaid && b.price > 0)
         _Action(
           icon: Icons.price_check,
           label: 'Got paid',
@@ -275,7 +275,7 @@ class _BookingCardState extends State<BookingCard> {
                 ),
               ],
             ),
-            trailing: state == TripState.cancelled
+            trailing: state == TripState.cancelled || b.price == 0
                 ? null
                 : StatusPill(label: payLabel, color: payColor),
             onTap: () => _open(ReviewsScreen(uid: otherUid, name: otherName)),

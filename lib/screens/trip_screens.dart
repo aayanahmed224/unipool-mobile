@@ -18,6 +18,7 @@ import '../user_data.dart';
 import '../widgets/bits.dart';
 import '../widgets/booking_sheet.dart';
 import '../widgets/user_avatar.dart';
+import '../widgets/map_tiles.dart';
 
 // ======================================================================
 // Chat
@@ -374,10 +375,7 @@ class _LiveLocationScreenState extends State<LiveLocationScreen> {
                   initialZoom: 14,
                 ),
                 children: [
-                  TileLayer(
-                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.example.unipool',
-                  ),
+                  const MapTiles(),
                   MarkerLayer(
                     markers: [
                       if (pickup != null)
@@ -413,11 +411,7 @@ class _LiveLocationScreenState extends State<LiveLocationScreen> {
                         ),
                     ],
                   ),
-                  const RichAttributionWidget(
-                    attributions: [
-                      TextSourceAttribution('OpenStreetMap contributors'),
-                    ],
-                  ),
+                  const MapCredit(),
                 ],
               ),
               Positioned(

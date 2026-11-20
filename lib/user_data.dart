@@ -286,6 +286,34 @@ class Booking {
   bool get isCancelled => status == 'cancelled';
   bool get isPaid => payStatus == 'paid';
 
+  /// Purani bookings mein driver ka naam / kiraya / date nahi thi: ride se lo
+  Booking fillFrom(RidePool? r) {
+    if (r == null ||
+        (driverName.isNotEmpty && price > 0 && departAt != null)) {
+      return this;
+    }
+    return Booking(
+      id: id,
+      rideId: rideId,
+      driverId: driverId,
+      driverName: driverName.isEmpty ? r.driverName : driverName,
+      passengerId: passengerId,
+      passengerName: passengerName,
+      passengerPhone: passengerPhone,
+      route: route.isEmpty ? r.route : route,
+      time: time.isEmpty ? r.time : time,
+      departAt: departAt ?? r.departAt,
+      price: price > 0 ? price : r.pricePerSeat,
+      createdAt: createdAt,
+      status: status,
+      cancelledBy: cancelledBy,
+      cancelReason: cancelReason,
+      payMethod: payMethod,
+      payStatus: payStatus,
+      paidAt: paidAt,
+    );
+  }
+
   /// Receipt number, e.g. UP-7F3A21
   String get receiptNo =>
       'UP-${id.replaceAll('_', '').substring(0, 6).toUpperCase()}';
