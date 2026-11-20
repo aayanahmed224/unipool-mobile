@@ -4,3 +4,8 @@
 /// Khaali ho to app asli push ki jagah 15-minute wala background check
 /// istemal karti hai.
 const String pushWorkerUrl = 'https://unipool-push.aayanahmed224.workers.dev';
+
+/// Firebase > Authentication > Google > Web SDK configuration ka Web client ID
+/// (public ID, password nahi). Native Google sign-in isi se ID token deta hai.
+const String googleWebClientId =
+    '268598236988-2subfitl9n3jqie2m8pvmsaimptr071b.apps.googleusercontent.com';

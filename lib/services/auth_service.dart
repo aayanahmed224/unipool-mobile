@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
+import '../config.dart';
 import '../user_data.dart';
 import 'contact_service.dart';
 
@@ -116,10 +118,34 @@ class AuthService {
   /// Google se login. Profile pehle se ho to wo, warna null (naya user:
   /// [completeProfile] se role / number lena hai).
   static Future<AppUser?> signInWithGoogle() async {
-    final provider = GoogleAuthProvider()..addScope('email');
-    provider.setCustomParameters({'prompt': 'select_account'});
-    await _auth.signInWithProvider(provider);
+    await _auth.signInWithCredential(await _googleCredential());
     return loadCurrentProfile();
+  }
+
+  static bool _googleReady = false;
+
+  /// Phone ka apna Google account chooser (browser nahi khulta)
+  static Future<AuthCredential> _googleCredential() async {
+    final g = GoogleSignIn.instance;
+    if (!_googleReady) {
+      await g.initialize(serverClientId: googleWebClientId);
+      _googleReady = true;
+    }
+    try {
+      final account = await g.authenticate(scopeHint: const ['email']);
+      final idToken = account.authentication.idToken;
+      if (idToken == null) {
+        throw FirebaseAuthException(code: 'google-no-token');
+      }
+      return GoogleAuthProvider.credential(idToken: idToken);
+    } on GoogleSignInException catch (e) {
+      throw FirebaseAuthException(
+        code: e.code == GoogleSignInExceptionCode.canceled
+            ? 'canceled'
+            : 'google-failed',
+        message: e.description,
+      );
+    }
   }
 
   /// Google wale naye user ka profile (role, number, gender, vehicle)
@@ -170,7 +196,7 @@ class AuthService {
         EmailAuthProvider.credential(email: u.email!, password: password),
       );
     } else {
-      await u.reauthenticateWithProvider(GoogleAuthProvider());
+      await u.reauthenticateWithCredential(await _googleCredential());
     }
   }
 
@@ -201,7 +227,11 @@ class AuthService {
     return _auth.currentUser?.emailVerified ?? false;
   }
 
-  static Future<void> signOut() => _auth.signOut();
+  static Future<void> signOut() async {
+    // Agli dafa Google account dobara chun sakein
+    if (_googleReady) await GoogleSignIn.instance.signOut().catchError((_) {});
+    await _auth.signOut();
+  }
 
   /// Password reset link email par (Firebase Auth, free).
   static Future<void> sendPasswordReset(String email) =>
@@ -245,6 +275,9 @@ class AuthService {
           return 'Enter your email address.';
         case 'too-many-requests':
           return 'Too many attempts. Please try again later.';
+        case 'google-failed':
+        case 'google-no-token':
+          return 'Google sign-in did not work. Try again or use email.';
         case 'web-context-canceled':
         case 'canceled':
           return 'Sign-in cancelled.';

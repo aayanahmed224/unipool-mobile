@@ -200,6 +200,10 @@ class _AuthScreenState extends State<AuthScreen> {
                       const SizedBox(height: 28),
                       AnimatedSwitcher(
                         duration: const Duration(milliseconds: 250),
+                        layoutBuilder: (current, previous) => Stack(
+                          alignment: Alignment.topLeft,
+                          children: [...previous, ?current],
+                        ),
                         child: Column(
                           key: ValueKey('$_isLogin$_isDriver'),
                           crossAxisAlignment: CrossAxisAlignment.start,
