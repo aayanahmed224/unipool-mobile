@@ -56,6 +56,8 @@
 }
 
 * { box-sizing: border-box; }
+/* `hidden` hamesha chhupaye, chahe class display: grid / flex de */
+[hidden] { display: none !important; }
 html { scroll-behavior: smooth; }
 body {
   margin: 0;
