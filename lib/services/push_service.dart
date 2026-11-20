@@ -70,7 +70,11 @@ class PushService {
         }
         final n = m.notification;
         if (n != null)
-          NotificationService.show(n.title ?? 'UniPool', n.body ?? '');
+          NotificationService.show(
+            n.title ?? 'UniPool',
+            n.body ?? '',
+            data: m.data.map((k, v) => MapEntry(k, '$v')),
+          );
       });
     } catch (e) {
       debugPrint('Push setup failed: $e');

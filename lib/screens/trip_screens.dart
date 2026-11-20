@@ -18,6 +18,7 @@ import '../user_data.dart';
 import '../widgets/bits.dart';
 import '../widgets/booking_sheet.dart';
 import '../widgets/user_avatar.dart';
+import 'account_screens.dart';
 import '../widgets/map_tiles.dart';
 
 // ======================================================================
@@ -90,6 +91,19 @@ class _ChatScreenState extends State<ChatScreen> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
+        actions: [
+          IconButton(
+            tooltip: 'Report',
+            icon: const Icon(Icons.flag_outlined),
+            onPressed: () => showReportSheet(
+              context,
+              me: widget.me,
+              againstUid: _otherUid,
+              againstName: name,
+              bookingId: widget.booking.id,
+            ),
+          ),
+        ],
         title: Row(
           children: [
             UserAvatar(uid: _otherUid, name: name, radius: 18),

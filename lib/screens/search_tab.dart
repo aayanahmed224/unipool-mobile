@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/admin_service.dart';
 import '../services/auth_service.dart';
 import '../services/place_service.dart';
 import '../theme.dart';
@@ -30,6 +31,21 @@ class _SearchTabState extends State<SearchTab> {
   Place? _from; // null = anywhere
   Place? _to;
   double _radiusKm = 5;
+  DateTime? _day; // null = koi bhi din
+
+  bool _sameDay(DateTime? a, DateTime b) =>
+      a != null && a.year == b.year && a.month == b.month && a.day == b.day;
+
+  Future<void> _pickDay() async {
+    final now = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _day ?? now,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: now.add(const Duration(days: 30)),
+    );
+    if (d != null) setState(() => _day = d);
+  }
 
   static const _radii = [2.0, 5.0, 10.0];
 
@@ -81,7 +97,12 @@ class _SearchTabState extends State<SearchTab> {
           final matched = <(RidePool, (double?, double?))>[];
           for (final r in snap.data ?? const <RidePool>[]) {
             // Purani / cancel rides aur apni rides nahi
-            if (!r.isActive || r.driverId == widget.user.uid) continue;
+            if (!r.isActive ||
+                r.driverId == widget.user.uid ||
+                BlockService.blocked.contains(r.driverId)) {
+              continue;
+            }
+            if (_day != null && !_sameDay(r.departAt, _day!)) continue;
             final d = _distances(r);
             if (d != null) matched.add((r, d));
           }
@@ -144,6 +165,54 @@ class _SearchTabState extends State<SearchTab> {
                           tooltip: 'Swap pickup and drop-off',
                           onPressed: _swap,
                           icon: Icon(Icons.swap_vert, color: AppColors.pine),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text('When', style: text.bodyMedium),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Any day'),
+                          selected: _day == null,
+                          onSelected: (_) => setState(() => _day = null),
+                        ),
+                        for (final (label, add) in const [
+                          ('Today', 0),
+                          ('Tomorrow', 1),
+                        ])
+                          ChoiceChip(
+                            label: Text(label),
+                            selected:
+                                _day != null &&
+                                _sameDay(
+                                  _day,
+                                  DateTime.now().add(Duration(days: add)),
+                                ),
+                            onSelected: (_) => setState(
+                              () => _day = DateTime.now().add(
+                                Duration(days: add),
+                              ),
+                            ),
+                          ),
+                        ActionChip(
+                          avatar: const Icon(Icons.event, size: 18),
+                          label: Text(
+                            _day != null &&
+                                    !_sameDay(_day, DateTime.now()) &&
+                                    !_sameDay(
+                                      _day,
+                                      DateTime.now().add(
+                                        const Duration(days: 1),
+                                      ),
+                                    )
+                                ? dayText(_day!)
+                                : 'Pick a date',
+                          ),
+                          onPressed: _pickDay,
                         ),
                       ],
                     ),

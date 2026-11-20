@@ -133,6 +133,13 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
               final myBooking = mine
                   .where((b) => b.rideId == ride.id)
                   .firstOrNull;
+              // Driver: is ride ke riders
+              final riders =
+                  widget.user.isDriver && ride.driverId == widget.user.uid
+                  ? (bookingSnap.data ?? const <Booking>[])
+                        .where((b) => b.rideId == ride.id)
+                        .toList()
+                  : const <Booking>[];
 
               return ListView(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
@@ -171,9 +178,27 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
                       ride.driverId == widget.user.uid) ...[
                     const SizedBox(height: 8),
                     Text(
-                      'Riders who book this ride appear in Bookings.',
-                      style: text.bodyMedium,
+                      riders.isEmpty
+                          ? 'No riders yet'
+                          : riders.length == 1
+                          ? '1 rider'
+                          : '${riders.length} riders',
+                      style: text.titleLarge,
                     ),
+                    const SizedBox(height: 10),
+                    if (riders.isEmpty)
+                      Text(
+                        'Riders who book appear here and in Bookings.',
+                        style: text.bodyMedium,
+                      ),
+                    for (final b in riders)
+                      BookingCard(
+                        key: ValueKey(b.id),
+                        booking: b,
+                        user: widget.user,
+                        ride: ride,
+                        state: tripState(b, ride, ridesLoaded: true),
+                      ),
                   ],
                   const SizedBox(height: 12),
                   Row(

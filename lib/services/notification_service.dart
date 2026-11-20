@@ -1,10 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' show Color;
 
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-/// Phone ki notification bar mein notifications (bina server ke).
-/// Ye tab kaam karti hain jab app chal rahi ho, chahe minimize ho.
-/// App poori tarah band ho to push ke liye FCM + Cloud Functions chahiye.
+/// Phone ki notification bar mein notifications (bina server ke), aur
+/// notification par tap ka rasta ([NotificationRouter]).
 class NotificationService {
   static final _plugin = FlutterLocalNotificationsPlugin();
   static bool _ready = false;
@@ -26,6 +28,8 @@ class NotificationService {
         android: AndroidInitializationSettings('ic_stat_unipool'),
         iOS: DarwinInitializationSettings(),
       ),
+      onDidReceiveNotificationResponse: (r) =>
+          NotificationRouter.fromPayload(r.payload),
     );
     final android = _plugin
         .resolvePlatformSpecificImplementation<
@@ -35,14 +39,26 @@ class NotificationService {
     // Android 13+ par user se ijazat
     if (askPermission) await android?.requestNotificationsPermission();
     _ready = true;
+
+    // App notification se khuli thi (band thi)?
+    final launch = await _plugin.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp ?? false) {
+      NotificationRouter.fromPayload(launch!.notificationResponse?.payload);
+    }
   }
 
-  static Future<void> show(String title, String body) async {
+  /// [data] tap par kaam aata hai, e.g. {'type': 'chat', 'bookingId': ...}
+  static Future<void> show(
+    String title,
+    String body, {
+    Map<String, String> data = const {},
+  }) async {
     if (!_ready) return;
     await _plugin.show(
       id: _nextId++,
       title: title,
       body: body,
+      payload: data.isEmpty ? null : jsonEncode(data),
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           _channel.id,
@@ -57,5 +73,50 @@ class NotificationService {
         iOS: const DarwinNotificationDetails(),
       ),
     );
+  }
+}
+
+/// Notification par tap: kahan jaana hai. MainShell [taps] sunta hai.
+///   chat    -> us booking ki chat
+///   ride    -> ride ki details
+///   booking / payment / cancel / riderCancel / trips -> Trips / Bookings
+class NotificationRouter {
+  static final _taps = StreamController<Map<String, String>>.broadcast();
+  static Map<String, String>? _pending;
+  static bool _fcmReady = false;
+
+  static Stream<Map<String, String>> get taps => _taps.stream;
+
+  /// MainShell khulne se pehle aaya tap (app band thi)
+  static Map<String, String>? takePending() {
+    final p = _pending;
+    _pending = null;
+    return p;
+  }
+
+  static void open(Map<String, String> data) {
+    if (data.isEmpty) return;
+    if (_taps.hasListener) {
+      _taps.add(data);
+    } else {
+      _pending = data;
+    }
+  }
+
+  static void fromPayload(String? payload) {
+    if (payload == null || payload.isEmpty) return;
+    try {
+      final m = jsonDecode(payload) as Map<String, dynamic>;
+      open(m.map((k, v) => MapEntry(k, '$v')));
+    } catch (_) {}
+  }
+
+  /// FCM push par tap (app background ya band)
+  static Future<void> listenToPush() async {
+    if (_fcmReady) return;
+    _fcmReady = true;
+    FirebaseMessaging.onMessageOpenedApp.listen((m) => open(m.data.cast()));
+    final first = await FirebaseMessaging.instance.getInitialMessage();
+    if (first != null) open(first.data.cast());
   }
 }

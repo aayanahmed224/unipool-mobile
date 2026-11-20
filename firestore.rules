@@ -2,6 +2,9 @@ rules_version = '2';
 
 // UniPool Firestore security rules.
 // Firebase Console > Firestore Database > Rules mein paste karke "Publish" karein.
+//
+// Admin = jis ka uid admins/{uid} mein ho (sirf Firebase Console se banta
+// hai). Admin web panel isi se sab dekhta / sambhalta hai.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -9,8 +12,17 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // users/{uid}: har logged-in user profiles dekh sakta hai,
-    // lekin sirf apna profile bana/badal sakta hai.
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // Admin ne account roka na ho
+    function notSuspended() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid))
+        .data.get('status', 'active') != 'suspended';
+    }
+
     // Profile photo base64 text hai; 150 KB se zyada nahi
     function photoOk() {
       return !('photo' in request.resource.data)
@@ -18,8 +30,7 @@ service cloud.firestore {
             && request.resource.data.photo.size() < 150000);
     }
 
-    // Verified badge khud se nahi le sakte: sirf verify ho chuki
-    // university email (.edu.pk / .edu) par
+    // Verified (university email) badge khud se nahi le sakte
     function verifiedOk() {
       return !('isVerified' in request.resource.data)
         || request.resource.data.isVerified == false
@@ -27,33 +38,89 @@ service cloud.firestore {
             && request.auth.token.email.lower().matches('.*[.]edu([.]pk)?$'));
     }
 
+    // Ye fields sirf admin badalta hai
+    function adminFieldsUntouched() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['idVerified', 'status', 'statusNote']);
+    }
+
+    function adminFieldsDefault() {
+      return request.resource.data.get('idVerified', false) == false
+        && request.resource.data.get('status', 'active') == 'active';
+    }
+
+    // ---------------- Admin-only ----------------
+
+    // admins/{uid}: console se banta hai, koi app se nahi likh sakta
+    match /admins/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if false;
+    }
+
+    // config/app: admin ka announcement, sab parhte hain
+    match /config/{doc} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // reports/{id}: koi bhi shikayat kare, sirf admin dekhe / band kare
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.details.size() <= 500;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // verifications/{uid}: ID verify karwane ki request (CNIC, licence)
+    match /verifications/{uid} {
+      function imagesOk() {
+        return request.resource.data.get('cnicFront', '').size() < 300000
+          && request.resource.data.get('cnicBack', '').size() < 300000
+          && request.resource.data.get('licence', '').size() < 300000
+          && request.resource.data.get('studentCard', '').size() < 300000;
+      }
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if (signedIn() && request.auth.uid == uid
+          && request.resource.data.status == 'pending'
+          && imagesOk())
+        || isAdmin();
+      allow delete: if signedIn() && (request.auth.uid == uid || isAdmin());
+    }
+
+    // ---------------- Users ----------------
+
     match /users/{uid} {
       allow read: if signedIn();
-      allow create, update: if signedIn() && request.auth.uid == uid
-        && photoOk() && verifiedOk();
-      allow delete: if false;
+      allow create: if signedIn() && request.auth.uid == uid
+        && photoOk() && verifiedOk() && adminFieldsDefault();
+      allow update: if (signedIn() && request.auth.uid == uid
+          && photoOk() && verifiedOk() && adminFieldsUntouched())
+        || isAdmin();
+      allow delete: if isAdmin();
     }
 
-    // users/{uid}/private/{contact|payout|push}: sirf owner
+    // users/{uid}/private/{contact|payout|push|blocked}: sirf owner (+ admin parh sake)
     match /users/{uid}/private/{doc} {
-      allow read, write: if signedIn() && request.auth.uid == uid;
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if signedIn() && request.auth.uid == uid;
     }
 
-    // phones/{+92...}: ek number sirf ek account ka.
-    // Apna number parh sakte ho; kisi aur ka number parhna mana (permission
-    // denied = number pehle se kisi ka hai).
+    // phones/{+92...}: ek number sirf ek account ka
     match /phones/{number} {
       allow get: if signedIn()
-        && (resource == null || resource.data.uid == request.auth.uid);
+        && (resource == null || resource.data.uid == request.auth.uid || isAdmin());
       allow create: if signedIn()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid']);
-      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
-      allow update, list: if false;
+      allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow update: if false;
+      allow list: if isAdmin();
     }
 
-    // rides/{rideId}/private/contact: driver ka number + payment account.
-    // Driver likhe; driver khud aur jis rider ki booking ho, wahi parh sake
+    // ---------------- Rides ----------------
+
+    // rides/{rideId}/private/contact: driver ka number + payment account
     match /rides/{rideId}/private/{doc} {
       function rideDriver() {
         return get(/databases/$(database)/documents/rides/$(rideId)).data.driverId;
@@ -61,11 +128,11 @@ service cloud.firestore {
       allow read: if signedIn() && (
         rideDriver() == request.auth.uid
         || exists(/databases/$(database)/documents/bookings/$(rideId + '_' + request.auth.uid))
+        || isAdmin()
       );
       allow write: if signedIn() && rideDriver() == request.auth.uid;
     }
 
-    // rides/{rideId}
     match /rides/{rideId} {
       function myBooking() {
         return /databases/$(database)/documents/bookings/$(rideId + '_' + request.auth.uid);
@@ -73,7 +140,6 @@ service cloud.firestore {
       function onlySeats() {
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seatsLeft']);
       }
-      // Booking ke saath seat kam (nayi booking ya cancel ke baad dobara)
       function bookingOneSeat() {
         return onlySeats()
           && request.resource.data.seatsLeft == resource.data.seatsLeft - 1
@@ -83,7 +149,6 @@ service cloud.firestore {
           && (!exists(myBooking())
               || get(myBooking()).data.get('status', 'booked') == 'cancelled');
       }
-      // Rider ne seat chhodi: seat wapas
       function releasingOneSeat() {
         return onlySeats()
           && request.resource.data.seatsLeft == resource.data.seatsLeft + 1
@@ -93,25 +158,22 @@ service cloud.firestore {
       }
 
       allow read: if signedIn();
-
-      // Driver sirf apne naam se ride post kar sakta hai
       allow create: if signedIn()
         && request.resource.data.driverId == request.auth.uid
         && request.resource.data.seatsLeft is int
         && request.resource.data.seatsLeft > 0
-        && request.resource.data.get('status', 'open') == 'open';
-
-      // Driver apni ride delete kar sakta hai (ab app cancel karti hai)
-      allow delete: if signedIn() && resource.data.driverId == request.auth.uid;
-
-      // Driver apni ride edit / cancel kar sakta hai, YA rider booking /
-      // seat chhodte waqt seatsLeft ko 1 kam / zyada kar sakta hai
+        && request.resource.data.get('status', 'open') == 'open'
+        && notSuspended();
+      allow delete: if signedIn() && (resource.data.driverId == request.auth.uid || isAdmin());
       allow update: if signedIn() && (
         resource.data.driverId == request.auth.uid
         || bookingOneSeat()
         || releasingOneSeat()
+        || isAdmin()
       );
     }
+
+    // ---------------- Bookings ----------------
 
     // bookings/{rideId}_{passengerUid}
     match /bookings/{bookingId} {
@@ -120,43 +182,44 @@ service cloud.firestore {
         return b.passengerId == request.auth.uid || b.driverId == request.auth.uid;
       }
 
-      // get: rider apni booking (ID "<rideId>_<uid>") check kar sakta hai,
-      // chahe wo abhi bani na ho (booking se pehle duplicate check ke liye)
       allow get: if signedIn() && (
         bookingId.matches('.*_' + request.auth.uid)
         || (resource != null && resource.data.driverId == request.auth.uid)
+        || isAdmin()
       );
       allow list: if signedIn() && (
         resource.data.passengerId == request.auth.uid
         || resource.data.driverId == request.auth.uid
+        || isAdmin()
       );
       allow create: if signedIn()
         && request.resource.data.passengerId == request.auth.uid
         && bookingId == request.resource.data.rideId + '_' + request.auth.uid
         && request.resource.data.get('status', 'booked') == 'booked'
-        && request.resource.data.get('payStatus', 'unpaid') == 'unpaid';
+        && request.resource.data.get('payStatus', 'unpaid') == 'unpaid'
+        && notSuspended();
 
       allow update: if signedIn() && (
-        // Rider: seat cancel, dobara book, payment method / "maine pay kiya".
-        // "paid" sirf driver laga sakta hai.
+        // Rider: seat cancel, dobara book, payment method / "maine pay kiya"
         (resource.data.passengerId == request.auth.uid
           && request.resource.data.passengerId == resource.data.passengerId
           && request.resource.data.driverId == resource.data.driverId
           && request.resource.data.rideId == resource.data.rideId
           && (request.resource.data.get('payStatus', 'unpaid') in ['unpaid', 'sent']
               || request.resource.data.get('payStatus', 'unpaid') == resource.data.get('payStatus', 'unpaid')))
-        // Driver: sirf payment confirm
+        // Driver: payment confirm ya refund
         || (resource.data.driverId == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payStatus', 'paidAt', 'refundedAt'])
           && (request.resource.data.payStatus == 'paid'
               || (request.resource.data.payStatus == 'refunded'
                   && resource.data.get('payStatus', 'unpaid') == 'paid')))
+        || isAdmin()
       );
-      allow delete: if false;
+      allow delete: if isAdmin();
 
-      // Chat: sirf us booking ka rider aur driver
+      // Chat: sirf us booking ka rider aur driver (admin shikayat par parh sake)
       match /messages/{messageId} {
-        allow read: if signedIn() && isParty();
+        allow read: if signedIn() && (isParty() || isAdmin());
         allow create: if signedIn() && isParty()
           && request.resource.data.from == request.auth.uid
           && request.resource.data.text is string
@@ -167,7 +230,7 @@ service cloud.firestore {
           && resource.data.from != request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
           && request.resource.data.read == true;
-        allow delete: if false;
+        allow delete: if isAdmin();
       }
 
       // Live location: har banda sirf apni location likhe
@@ -176,6 +239,8 @@ service cloud.firestore {
         allow write: if signedIn() && isParty() && uid == request.auth.uid;
       }
     }
+
+    // ---------------- Reviews ----------------
 
     // reviews/{bookingId}_{fromUid}: ride ke dono log ek doosre ko
     match /reviews/{reviewId} {
@@ -194,7 +259,9 @@ service cloud.firestore {
           || (get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.driverId == request.auth.uid
             && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.passengerId == request.resource.data.to)
         );
-      allow update, delete: if false;
+      // Admin galat / gande reviews hata sake
+      allow update: if false;
+      allow delete: if isAdmin();
     }
   }
 }

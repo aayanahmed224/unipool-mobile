@@ -7,12 +7,16 @@ import '../services/auth_service.dart';
 import '../services/contact_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
+import 'account_screens.dart';
 import 'auth_screen.dart';
 import 'main_shell.dart';
 
 /// Login ke baad sahi screen: email verify nahi hui to [VerifyEmailScreen],
 /// warna app.
-Widget homeFor(AppUser user) => AuthService.needsEmailVerification
+Widget homeFor(AppUser user) => user.isSuspended
+    // Admin ne account roka hua hai
+    ? SuspendedScreen(user: user)
+    : AuthService.needsEmailVerification
     ? VerifyEmailScreen(user: user)
     : MainShell(user: user);
 

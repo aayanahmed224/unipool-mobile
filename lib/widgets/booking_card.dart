@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../screens/account_screens.dart';
 import '../screens/trip_screens.dart';
 import '../services/auth_service.dart';
 import '../services/contact_service.dart';
@@ -233,9 +234,9 @@ class _BookingCardState extends State<BookingCard> {
 
     final actions = <Widget>[
       if (state == TripState.upcoming) ...[
-        _Action(
-          icon: Icons.chat_bubble_outline,
-          label: 'Chat',
+        _ChatAction(
+          bookingId: b.id,
+          me: widget.user.uid,
           onTap: () => _open(ChatScreen(booking: b, me: widget.user)),
         ),
         _Action(icon: Icons.call_outlined, label: 'Call', onTap: _call),
@@ -297,6 +298,21 @@ class _BookingCardState extends State<BookingCard> {
         ),
       ],
     ];
+
+    // Shikayat / block (admin panel tak jati hai)
+    actions.add(
+      _Action(
+        icon: Icons.flag_outlined,
+        label: 'Report',
+        onTap: () => showReportSheet(
+          context,
+          me: widget.user,
+          againstUid: otherUid,
+          againstName: otherName.isEmpty ? 'this user' : otherName,
+          bookingId: b.id,
+        ),
+      ),
+    );
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -415,6 +431,45 @@ class _Action extends StatelessWidget {
       onPressed: onTap,
       icon: Icon(icon, size: 19),
       label: Text(label),
+    );
+  }
+}
+
+/// Chat button + na parhe messages ka badge
+class _ChatAction extends StatefulWidget {
+  final String bookingId;
+  final String me;
+  final VoidCallback onTap;
+
+  const _ChatAction({
+    required this.bookingId,
+    required this.me,
+    required this.onTap,
+  });
+
+  @override
+  State<_ChatAction> createState() => _ChatActionState();
+}
+
+class _ChatActionState extends State<_ChatAction> {
+  late final _count = ChatService.unreadCount(widget.bookingId, widget.me);
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<int>(
+      stream: _count,
+      builder: (context, snap) {
+        final n = snap.data ?? 0;
+        return TextButton.icon(
+          onPressed: widget.onTap,
+          icon: Badge(
+            isLabelVisible: n > 0,
+            label: Text('$n'),
+            child: const Icon(Icons.chat_bubble_outline, size: 19),
+          ),
+          label: Text(n > 0 ? 'Chat ($n new)' : 'Chat'),
+        );
+      },
     );
   }
 }

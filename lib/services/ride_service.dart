@@ -72,6 +72,33 @@ class RideService {
     unawaited(PushService.notify('cancel', {'rideId': ride.id}));
   }
 
+  /// Driver ride badalta hai. Seats: jitni book hain, utni kam nahi hongi.
+  static Future<void> updateRide(
+    RidePool ride, {
+    required DateTime departAt,
+    required String time,
+    required int fare,
+    required int seatsTotal,
+    required List<String> prefs,
+  }) async {
+    final ref = _rides.doc(ride.id);
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      final live = RidePool.fromDoc(snap);
+      final booked = live.seatsTotal - live.seatsLeft;
+      final total = seatsTotal < booked ? booked : seatsTotal;
+      tx.update(ref, {
+        'departAt': Timestamp.fromDate(departAt),
+        'time': time,
+        'pricePerSeat': fare,
+        'seatsTotal': total,
+        'seatsLeft': total - booked,
+        'prefs': prefs,
+        'editedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
   static Future<int> countUsers() async {
     final snap = await _db.collection('users').count().get();
     return snap.count ?? 0;

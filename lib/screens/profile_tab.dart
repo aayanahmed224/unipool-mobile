@@ -15,6 +15,8 @@ import '../user_data.dart';
 import '../widgets/user_avatar.dart';
 import '../widgets/bits.dart';
 import 'main_shell.dart';
+import '../services/admin_service.dart';
+import 'account_screens.dart';
 import 'onboarding_screens.dart';
 import 'trip_screens.dart';
 
@@ -433,6 +435,48 @@ class _ProfileTabState extends State<ProfileTab> {
     }
   }
 
+  void _push(Widget page) =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+
+  Future<void> _manageBlocked() async {
+    final ids = BlockService.blocked.toList();
+    if (ids.isEmpty) {
+      _showMessage(
+        'You have not blocked anyone. Use Report on a trip to block.',
+      );
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: StatefulBuilder(
+          builder: (context, setSheet) => ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            children: [
+              for (final id in ids)
+                ListTile(
+                  leading: UserAvatar(uid: id, name: '?', radius: 18),
+                  title: FutureBuilder<String>(
+                    future: UserAvatar.nameOf(id),
+                    builder: (_, s) => Text(s.data ?? 'User'),
+                  ),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      await BlockService.unblock(widget.user.uid, id);
+                      setSheet(() => ids.remove(id));
+                      if (mounted) setState(() {});
+                    },
+                    child: const Text('Unblock'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _logout() async {
     await PushService.stop(widget.user.uid);
     if (!mounted) return;
@@ -692,12 +736,64 @@ class _ProfileTabState extends State<ProfileTab> {
               label: const Text('Test background notification'),
             ),
           ],
+          const SizedBox(height: 16),
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.line),
+            ),
+            child: Column(
+              children: [
+                StreamBuilder<Verification>(
+                  stream: VerificationService.watch(user.uid),
+                  builder: (context, snap) {
+                    final v = snap.data ?? const Verification();
+                    return _InfoRow(
+                      icon: Icons.verified_user_outlined,
+                      label: 'ID verification',
+                      value: user.idVerified || v.isApproved
+                          ? 'Verified by UniPool'
+                          : v.isPending
+                          ? 'Under review'
+                          : v.isRejected
+                          ? 'Not approved. Tap to send again'
+                          : 'Get an "ID verified" badge',
+                      onTap: () => _push(VerificationScreen(user: user)),
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 56),
+                _InfoRow(
+                  icon: Icons.block,
+                  label: 'Blocked people',
+                  value: BlockService.blocked.isEmpty
+                      ? 'Nobody blocked'
+                      : '${BlockService.blocked.length} blocked. Tap to manage',
+                  onTap: _manageBlocked,
+                ),
+                const Divider(height: 1, indent: 56),
+                _InfoRow(
+                  icon: Icons.privacy_tip_outlined,
+                  label: 'Privacy policy',
+                  value: 'How UniPool uses your data',
+                  onTap: () => _push(const PrivacyPolicyScreen()),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 28),
           OutlinedButton.icon(
             onPressed: _logout,
             icon: const Icon(Icons.logout),
             label: const Text('Log out'),
             style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: () => confirmDeleteAccount(context, user),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('Delete account'),
           ),
         ],
       ),

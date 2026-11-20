@@ -37,6 +37,14 @@ class ChatService {
                 .toList(),
           );
 
+  /// Kitne messages maine abhi nahi parhe (Chat button par badge)
+  static Stream<int> unreadCount(String bookingId, String me) =>
+      _msgs(bookingId)
+          .where('read', isEqualTo: false)
+          .snapshots()
+          .map((s) => s.docs.where((d) => d.data()['from'] != me).length)
+          .handleError((_) {});
+
   /// Doosre ke jo messages maine dekh liye, unhe "read" (✓✓)
   static Future<void> markRead(
     String bookingId,
@@ -59,6 +67,7 @@ class ChatService {
       'from': from,
       'text': t.length > 1000 ? t.substring(0, 1000) : t,
       'at': FieldValue.serverTimestamp(),
+      'read': false,
     });
     unawaited(
       PushService.notify('chat', {'bookingId': bookingId, 'messageId': ref.id}),

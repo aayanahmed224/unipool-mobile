@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../user_data.dart';
 import 'bits.dart';
 import 'booking_sheet.dart';
+import 'offer_ride_sheet.dart';
 import 'user_avatar.dart';
 
 /// List of ride tickets with booking / cancel handled inside.
@@ -142,13 +143,50 @@ class _RideListState extends State<RideList> {
       return StatusPill(label: 'Completed', color: AppColors.slate);
     }
     if (ride.driverId == widget.user.uid) {
-      return OutlinedButton(
-        onPressed: () => _cancel(ride),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.danger,
-          minimumSize: const Size(0, 40),
+      // Apni ride: badlo ya cancel karo
+      return PopupMenuButton<String>(
+        tooltip: 'Ride options',
+        onSelected: (v) =>
+            v == 'edit' ? showEditRideSheet(context, ride) : _cancel(ride),
+        itemBuilder: (_) => [
+          const PopupMenuItem(
+            value: 'edit',
+            child: ListTile(
+              leading: Icon(Icons.edit_outlined),
+              title: Text('Edit ride'),
+            ),
+          ),
+          PopupMenuItem(
+            value: 'cancel',
+            child: ListTile(
+              leading: const Icon(Icons.event_busy, color: AppColors.danger),
+              title: Text(
+                'Cancel ride',
+                style: TextStyle(color: AppColors.danger),
+              ),
+            ),
+          ),
+        ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.line, width: 1.5),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Manage',
+                style: GoogleFonts.barlow(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.pine,
+                ),
+              ),
+              Icon(Icons.arrow_drop_down, color: AppColors.pine),
+            ],
+          ),
         ),
-        child: const Text('Cancel ride'),
       );
     }
     if (widget.user.isDriver) {
@@ -329,7 +367,9 @@ class RideTicket extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 4),
+                            IdBadge(uid: ride.driverId),
+                            const SizedBox(width: 4),
                             RatingBadge(uid: ride.driverId, size: 12.5),
                           ],
                         ),

@@ -22,6 +22,13 @@ class AppUser {
   final String university; // Optional ('' = nahi chuni)
   final String gender; // 'female' / 'male' / '' (women-only rides ke liye)
 
+  /// Admin ne CNIC / licence dekh kar pehchaan pakki ki (admin panel se)
+  final bool idVerified;
+
+  /// 'active' / 'suspended' (admin ne roka) / 'deleted'
+  final String status;
+  final String statusNote; // admin ki wajah
+
   AppUser({
     required this.uid,
     required this.name,
@@ -32,7 +39,12 @@ class AppUser {
     this.photo = '',
     this.university = '',
     this.gender = '',
+    this.idVerified = false,
+    this.status = 'active',
+    this.statusNote = '',
   });
+
+  bool get isSuspended => status == 'suspended';
 
   String get firstName => name.trim().split(' ').first;
 
@@ -59,6 +71,9 @@ class AppUser {
     photo: data['photo'] as String? ?? '',
     university: data['university'] as String? ?? '',
     gender: data['gender'] as String? ?? '',
+    idVerified: data['idVerified'] as bool? ?? false,
+    status: data['status'] as String? ?? 'active',
+    statusNote: data['statusNote'] as String? ?? '',
   );
 
   AppUser copyWith({
@@ -78,6 +93,9 @@ class AppUser {
     photo: photo ?? this.photo,
     university: university ?? this.university,
     gender: gender ?? this.gender,
+    idVerified: idVerified,
+    status: status,
+    statusNote: statusNote,
   );
 }
 

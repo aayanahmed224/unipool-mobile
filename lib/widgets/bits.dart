@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -62,6 +63,37 @@ class RatingBadge extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Admin ne pehchaan pakki ki ho to chhota "ID verified" nishan
+class IdBadge extends StatelessWidget {
+  final String uid;
+  static final Map<String, Future<bool>> _cache = {};
+
+  const IdBadge({super.key, required this.uid});
+
+  static Future<bool> _check(String uid) => _cache.putIfAbsent(
+    uid,
+    () => FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .get()
+        .then((d) => d.data()?['idVerified'] == true)
+        .catchError((_) => false),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<bool>(
+      future: _check(uid),
+      builder: (context, snap) => snap.data == true
+          ? Tooltip(
+              message: 'ID verified by UniPool',
+              child: Icon(Icons.verified_user, size: 16, color: AppColors.pine),
+            )
+          : const SizedBox.shrink(),
     );
   }
 }

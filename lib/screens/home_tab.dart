@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../services/admin_service.dart';
 import '../services/auth_service.dart';
 import '../services/ride_service.dart';
 import '../widgets/route_map.dart';
@@ -120,7 +121,13 @@ class HomeTab extends StatelessWidget {
     Map<String, RidePool> byId,
   ) {
     final text = Theme.of(context).textTheme;
-    final others = active.where((r) => r.driverId != user.uid).toList();
+    final others = active
+        .where(
+          (r) =>
+              r.driverId != user.uid &&
+              !BlockService.blocked.contains(r.driverId),
+        )
+        .toList();
     final next =
         bookings
             .where(
@@ -136,6 +143,7 @@ class HomeTab extends StatelessWidget {
           );
 
     return [
+      const _AnnouncementBar(),
       _WhereToPill(onTap: onSearchTap),
       if (next.isNotEmpty) ...[
         const SizedBox(height: 22),
@@ -211,6 +219,7 @@ class HomeTab extends StatelessWidget {
         .length;
 
     return [
+      const _AnnouncementBar(),
       _BigAction(
         icon: Icons.add_road,
         title: 'Offer a ride',
@@ -668,6 +677,58 @@ class _SectionTitle extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Admin panel se aaya announcement (config/app), sab users ko
+class _AnnouncementBar extends StatefulWidget {
+  const _AnnouncementBar();
+
+  @override
+  State<_AnnouncementBar> createState() => _AnnouncementBarState();
+}
+
+class _AnnouncementBarState extends State<_AnnouncementBar> {
+  late final _stream = AppConfigService.watchAnnouncement();
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<Announcement?>(
+      stream: _stream,
+      builder: (context, snap) {
+        final a = snap.data;
+        if (a == null) return const SizedBox.shrink();
+        final warn = a.level == 'warning';
+        final color = warn ? const Color(0xFFB86E00) : AppColors.pine;
+        return Appear(
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: color.withValues(alpha: 0.4)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  warn ? Icons.warning_amber_rounded : Icons.campaign_outlined,
+                  color: color,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    a.text,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

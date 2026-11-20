@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:workmanager/workmanager.dart';
 
+import '../services/admin_service.dart';
 import '../services/background_check.dart';
 import '../services/notification_service.dart';
 import '../services/push_service.dart';
@@ -18,6 +20,7 @@ import 'my_rides_tab.dart';
 import 'profile_tab.dart';
 import 'ride_details_screen.dart';
 import 'search_tab.dart';
+import 'trip_screens.dart';
 
 /// Logged-in app. Rider aur driver ke tabs alag:
 ///  - Rider:  Home, Search, Trips, Profile
@@ -46,6 +49,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   StreamSubscription<List<Booking>>? _bookingSub;
   StreamSubscription<List<RidePool>>? _rideSub;
+  StreamSubscription<Map<String, String>>? _tapSub;
 
   List<Booking> _bookings = const [];
   bool _bookingsLoaded = false;
@@ -68,6 +72,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       BackgroundCheck.register().catchError((_) {});
     }
     BackgroundCheck.markSeenNow();
+    BlockService.start(_user.uid);
+    // Notification par tap: sahi screen
+    _tapSub = NotificationRouter.taps.listen(_onTap);
+    NotificationRouter.listenToPush();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final p = NotificationRouter.takePending();
+      if (p != null) _onTap(p);
+    });
     _bookingSub = RideService.watchBookings(_user).listen(_onBookings);
     _rideSub = RideService.watchRides().listen(_onRides);
   }
@@ -90,6 +102,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _bookingSub?.cancel();
     _rideSub?.cancel();
+    _tapSub?.cancel();
     _pages.dispose();
     InAppBanner.hide();
     super.dispose();
@@ -190,6 +203,22 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       }
     }
 
+    // Rider: driver ne booked ride ka waqt / kiraya badla
+    for (final before in old.values) {
+      final now = map[before.id];
+      if (now == null || now.isCancelled || !booked.contains(before.id)) {
+        continue;
+      }
+      if (now.departAt != before.departAt) {
+        _notify(
+          BannerKind.newRide,
+          'Ride time changed',
+          '${now.driverName} moved ${now.route} to ${now.dayLabel}, ${now.time}.',
+          onTap: _openTrips,
+        );
+      }
+    }
+
     // Rider: nayi ride post hui
     for (final r in next.where((r) => !old.containsKey(r.id) && r.isActive)) {
       _notify(
@@ -204,8 +233,44 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           ),
         ),
         countsAsUnread: false,
+        data: {'type': 'ride', 'rideId': r.id},
       );
     }
+  }
+
+  /// Notification par tap hua: chat, ride, ya Trips / Bookings
+  Future<void> _onTap(Map<String, String> data) async {
+    if (!mounted) return;
+    final type = data['type'] ?? '';
+    final db = FirebaseFirestore.instance;
+    try {
+      if (type == 'chat' && (data['bookingId'] ?? '').isNotEmpty) {
+        final d = await db.collection('bookings').doc(data['bookingId']).get();
+        if (!mounted || !d.exists) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ChatScreen(booking: Booking.fromDoc(d), me: _user),
+          ),
+        );
+        return;
+      }
+      if (type == 'ride' && (data['rideId'] ?? '').isNotEmpty) {
+        final d = await db.collection('rides').doc(data['rideId']).get();
+        if (!mounted || !d.exists) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) =>
+                RideDetailsScreen(ride: RidePool.fromDoc(d), user: _user),
+          ),
+        );
+        return;
+      }
+    } catch (_) {}
+    // Booking, payment, refund, cancel: Trips / Bookings tab
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    _openTrips();
   }
 
   void _notify(
@@ -214,6 +279,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     String body, {
     VoidCallback? onTap,
     bool countsAsUnread = true,
+    Map<String, String> data = const {'type': 'trips'},
   }) {
     if (!mounted) return;
     if (countsAsUnread && (_tab != _tripsTab || !_inForeground)) {
@@ -221,7 +287,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
     if (!_inForeground) {
       // App minimize hai: phone ki notification bar mein dikhao
-      NotificationService.show(title, body);
+      NotificationService.show(title, body, data: data);
       return;
     }
     InAppBanner.show(

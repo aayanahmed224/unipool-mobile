@@ -3,6 +3,7 @@ import 'package:unipool/services/auth_service.dart';
 import 'package:unipool/services/contact_service.dart';
 import 'package:unipool/user_data.dart';
 import 'package:unipool/widgets/booking_card.dart';
+import 'package:unipool/widgets/offer_ride_sheet.dart';
 
 RidePool ride({
   DateTime? departAt,
@@ -211,6 +212,35 @@ void main() {
     test('clock', () {
       expect(clockText(DateTime(2026, 1, 1, 0, 5)), '12:05 AM');
       expect(clockText(DateTime(2026, 1, 1, 13, 30)), '1:30 PM');
+    });
+  });
+
+  group('Posting rides', () {
+    test('repeat: weekdays skips Saturday and Sunday', () {
+      final fri = DateTime(2026, 11, 20, 8); // Friday
+      final days = repeatDates(fri, Repeat.weekdays);
+      expect(days.length, 5);
+      expect(days.map((d) => d.weekday), everyElement(lessThanOrEqualTo(5)));
+      expect(days[1], DateTime(2026, 11, 23, 8)); // next Monday
+    });
+
+    test('repeat: once and full week', () {
+      final d = DateTime(2026, 11, 20, 8);
+      expect(repeatDates(d, Repeat.once), [d]);
+      expect(repeatDates(d, Repeat.week).length, 7);
+    });
+
+    test('suggested fare grows with distance, rounded to 10', () {
+      expect(suggestedFare(1), 50);
+      expect(suggestedFare(10) % 10, 0);
+      expect(suggestedFare(20) > suggestedFare(5), isTrue);
+    });
+  });
+
+  group('Refunds', () {
+    test('refund number matches receipt', () {
+      expect(booking(payStatus: 'refunded').isRefunded, isTrue);
+      expect(booking().refundNo, 'RF-R1P1');
     });
   });
 }

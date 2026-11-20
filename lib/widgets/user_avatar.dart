@@ -39,6 +39,18 @@ class UserAvatar extends StatelessWidget {
     }
   }
 
+  static Future<String> nameOf(String uid) async {
+    try {
+      final d = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .get();
+      return d.data()?['name'] as String? ?? 'User';
+    } catch (_) {
+      return 'User';
+    }
+  }
+
   static Future<Uint8List?> _load(String uid) {
     return _cache.putIfAbsent(uid, () async {
       try {
