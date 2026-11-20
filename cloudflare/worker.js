@@ -9,6 +9,9 @@
 //   { "type": "booking", "bookingId": "<rideId>_<riderUid>" } -> driver
 //   { "type": "ride",    "rideId": "..." }                     -> all riders
 //   { "type": "cancel",  "rideId": "..." }                     -> booked riders
+//   { "type": "riderCancel", "bookingId": "..." }              -> driver
+//   { "type": "chat", "bookingId": "...", "messageId": "..." } -> other person
+//   { "type": "payment", "bookingId": "..." }                  -> other person
 //
 // Settings (Cloudflare dashboard > Worker > Settings > Variables and Secrets):
 //   PROJECT_ID               plain text, e.g. unipool-f3fa8
@@ -78,21 +81,78 @@ async function handle(body, callerUid, projectId, access) {
   }
 
   if (body.type === 'cancel') {
-    // Called just before the driver deletes the ride
+    // Driver cancelled the ride (status = cancelled, with a reason)
     const ride = await db.get(`rides/${body.rideId}`);
     if (!ride) throw httpError(404, 'ride not found');
     if (ride.driverId !== callerUid) throw httpError(403, 'not your ride');
     const bookings = await db.query('bookings', 'rideId', body.rideId);
+    const reason = ride.cancelReason ? ` Reason: ${ride.cancelReason}.` : '';
     let sent = 0;
     for (const b of bookings) {
+      if (b.status === 'cancelled') continue;
       const tokens = await db.tokensOf(b.passengerId);
       sent += await sendAll(projectId, access, tokens, {
         title: 'Ride cancelled',
-        body: `${ride.driverName} cancelled ${ride.from} to ${ride.to} at ${ride.time}.`,
+        body: `${ride.driverName} cancelled ${ride.from} to ${ride.to} at ${ride.time}.${reason}`,
         data: { type: 'cancel', rideId: body.rideId },
       });
     }
     return sent;
+  }
+
+  if (body.type === 'riderCancel') {
+    // Rider gave up their seat -> tell the driver
+    const b = await db.get(`bookings/${body.bookingId}`);
+    if (!b) throw httpError(404, 'booking not found');
+    if (b.passengerId !== callerUid) throw httpError(403, 'not your booking');
+    const tokens = await db.tokensOf(b.driverId);
+    const reason = b.cancelReason ? ` Reason: ${b.cancelReason}.` : '';
+    return sendAll(projectId, access, tokens, {
+      title: `${b.passengerName || 'A rider'} cancelled their seat`,
+      body: `${b.route}${b.time ? ` at ${b.time}` : ''}.${reason}`,
+      data: { type: 'riderCancel', bookingId: body.bookingId },
+    });
+  }
+
+  if (body.type === 'chat') {
+    // New chat message -> the other person on this booking
+    const b = await db.get(`bookings/${body.bookingId}`);
+    if (!b) throw httpError(404, 'booking not found');
+    if (b.passengerId !== callerUid && b.driverId !== callerUid) {
+      throw httpError(403, 'not your chat');
+    }
+    const m = await db.get(`bookings/${body.bookingId}/messages/${body.messageId}`);
+    if (!m || m.from !== callerUid) throw httpError(404, 'message not found');
+    const fromDriver = callerUid === b.driverId;
+    const sender = (fromDriver ? b.driverName : b.passengerName) || 'UniPool';
+    const to = fromDriver ? b.passengerId : b.driverId;
+    const text = String(m.text || '');
+    return sendAll(projectId, access, await db.tokensOf(to), {
+      title: sender,
+      body: text.length > 140 ? `${text.slice(0, 137)}...` : text,
+      data: { type: 'chat', bookingId: body.bookingId },
+    });
+  }
+
+  if (body.type === 'payment') {
+    // Rider says "paid" -> driver; driver confirms -> rider gets receipt
+    const b = await db.get(`bookings/${body.bookingId}`);
+    if (!b) throw httpError(404, 'booking not found');
+    if (b.payStatus === 'sent' && b.passengerId === callerUid) {
+      return sendAll(projectId, access, await db.tokensOf(b.driverId), {
+        title: `${b.passengerName || 'A rider'} says they paid Rs ${b.pricePerSeat || ''}`,
+        body: 'Check your account and confirm in UniPool > Bookings.',
+        data: { type: 'payment', bookingId: body.bookingId },
+      });
+    }
+    if (b.payStatus === 'paid' && b.driverId === callerUid) {
+      return sendAll(projectId, access, await db.tokensOf(b.passengerId), {
+        title: 'Payment confirmed',
+        body: `${b.driverName || 'The driver'} received Rs ${b.pricePerSeat || ''}. Your receipt is in Trips.`,
+        data: { type: 'payment', bookingId: body.bookingId },
+      });
+    }
+    throw httpError(403, 'nothing to send');
   }
 
   throw httpError(400, 'unknown type');

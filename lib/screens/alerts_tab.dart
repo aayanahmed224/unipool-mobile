@@ -1,178 +1,137 @@
 import 'package:flutter/material.dart';
 
-import '../services/contact_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
+import '../widgets/bits.dart';
+import '../widgets/booking_card.dart';
 import '../widgets/state_views.dart';
-import '../widgets/user_avatar.dart';
 
-/// Notification Center: booking updates for this user, newest first.
-class AlertsTab extends StatelessWidget {
+/// Rider: "Trips" (meri bookings). Driver: "Bookings" (meri rides par
+/// riders). Upcoming / Past (history) / Cancelled.
+class TripsTab extends StatefulWidget {
   final AppUser user;
   final List<Booking> bookings;
   final bool loading;
 
-  /// Abhi maujood rides ki IDs (null = abhi load nahi hui). Jo booking kisi
-  /// hatayi gayi ride ki hai, wo "Ride cancelled" dikhti hai.
-  final Set<String>? activeRideIds;
+  /// Saari rides id se (null = abhi load nahi hui)
+  final Map<String, RidePool>? rides;
 
-  const AlertsTab({
+  const TripsTab({
     super.key,
     required this.user,
     required this.bookings,
     required this.loading,
-    this.activeRideIds,
+    this.rides,
   });
+
+  @override
+  State<TripsTab> createState() => _TripsTabState();
+}
+
+class _TripsTabState extends State<TripsTab> {
+  TripState _view = TripState.upcoming;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final user = widget.user;
+    final rides = widget.rides;
+
+    final groups = <TripState, List<Booking>>{
+      for (final s in TripState.values) s: [],
+    };
+    for (final b in widget.bookings) {
+      final s = tripState(b, rides?[b.rideId], ridesLoaded: rides != null);
+      groups[s]!.add(b);
+    }
+    // Upcoming: jo pehle hai wo upar
+    groups[TripState.upcoming]!.sort(
+      (a, b) => (rides?[a.rideId]?.when ?? a.departAt ?? DateTime(2100))
+          .compareTo(rides?[b.rideId]?.when ?? b.departAt ?? DateTime(2100)),
+    );
+    final list = groups[_view]!;
 
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
         children: [
-          Text('Alerts', style: text.headlineMedium),
+          Text(user.isDriver ? 'Bookings' : 'My trips', style: text.headlineMedium),
           const SizedBox(height: 4),
           Text(
             user.isDriver
-                ? 'Riders who booked a seat on your rides.'
-                : 'Seats you have booked.',
+                ? 'Riders on your rides. Chat, share location, confirm payments.'
+                : 'Your seats. Chat with the driver, pay, and see your ride history.',
             style: text.bodyLarge?.copyWith(color: AppColors.slate),
           ),
-          const SizedBox(height: 20),
-          if (loading)
-            const LoadingNote()
-          else if (bookings.isEmpty)
-            EmptyNote(
-              icon: Icons.notifications_none,
-              title: 'Nothing here yet',
-              body: user.isDriver
-                  ? 'When a rider books a seat on your ride, you will see it here.'
-                  : 'When you book a seat, the confirmation shows up here.',
-            )
-          else
-            for (final b in bookings)
-              _AlertTile(
-                booking: b,
-                user: user,
-                cancelled:
-                    activeRideIds != null && !activeRideIds!.contains(b.rideId),
+          const SizedBox(height: 16),
+          SegmentedButton<TripState>(
+            segments: [
+              ButtonSegment(
+                value: TripState.upcoming,
+                label: Text('Upcoming ${_count(groups, TripState.upcoming)}'),
               ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AlertTile extends StatelessWidget {
-  final Booking booking;
-  final AppUser user;
-  final bool cancelled;
-
-  const _AlertTile({
-    required this.booking,
-    required this.user,
-    required this.cancelled,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final route = booking.route.isEmpty ? 'your ride' : booking.route;
-    final title = cancelled
-        ? 'Ride cancelled'
-        : user.isDriver
-        ? '${booking.passengerName} booked a seat'
-        : 'Seat confirmed';
-    final body = booking.time.isEmpty ? route : '$route at ${booking.time}';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: cancelled ? const Color(0xFFF2C7C4) : AppColors.line,
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (cancelled)
-            Container(
-              width: 40,
-              height: 40,
-              decoration: const BoxDecoration(
-                color: Color(0xFFFCEEEE),
-                shape: BoxShape.circle,
+              ButtonSegment(
+                value: TripState.past,
+                label: Text('History ${_count(groups, TripState.past)}'),
               ),
-              child: const Icon(
-                Icons.event_busy,
-                color: AppColors.danger,
-                size: 20,
+              ButtonSegment(
+                value: TripState.cancelled,
+                label: Text('Cancelled ${_count(groups, TripState.cancelled)}'),
               ),
-            )
-          else if (user.isDriver)
-            UserAvatar(
-              uid: booking.passengerId,
-              name: booking.passengerName,
-              radius: 20,
-            )
-          else
-            Container(
-              width: 40,
-              height: 40,
-              decoration: const BoxDecoration(
-                color: AppColors.mint,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.event_seat,
-                color: AppColors.pine,
-                size: 20,
-              ),
-            ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: text.titleMedium),
-                const SizedBox(height: 2),
-                Text(body, style: text.bodyMedium),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(_ago(booking.createdAt), style: text.bodyMedium),
-              // Driver: rider ko call (agar rider ne number diya ho)
-              if (user.isDriver &&
-                  !cancelled &&
-                  booking.passengerPhone.isNotEmpty)
-                IconButton.filledTonal(
-                  tooltip:
-                      'Call ${booking.passengerName}, ${ContactService.pretty(booking.passengerPhone)}',
-                  onPressed: () => ContactService.call(booking.passengerPhone),
-                  icon: const Icon(Icons.call, color: AppColors.pine),
-                ),
             ],
+            selected: {_view},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) => setState(() => _view = s.first),
+          ),
+          const SizedBox(height: 16),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            child: KeyedSubtree(
+              key: ValueKey(_view),
+              child: widget.loading
+                  ? const LoadingNote()
+                  : list.isEmpty
+                  ? EmptyNote(
+                      icon: switch (_view) {
+                        TripState.upcoming => Icons.event_seat_outlined,
+                        TripState.past => Icons.history,
+                        TripState.cancelled => Icons.event_busy,
+                      },
+                      title: switch (_view) {
+                        TripState.upcoming => 'Nothing coming up',
+                        TripState.past => 'No past rides yet',
+                        TripState.cancelled => 'No cancelled rides',
+                      },
+                      body: _view == TripState.upcoming
+                          ? (user.isDriver
+                                ? 'When a rider books a seat on your ride, it shows up here.'
+                                : 'Book a seat from Home or Search and it shows up here.')
+                          : 'Finished and cancelled rides are kept here.',
+                    )
+                  : Column(
+                      children: [
+                        for (var i = 0; i < list.length; i++)
+                          Appear(
+                            index: i,
+                            child: BookingCard(
+                              key: ValueKey(list[i].id),
+                              booking: list[i],
+                              user: user,
+                              ride: rides?[list[i].rideId],
+                              state: _view,
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
           ),
         ],
       ),
     );
   }
-}
 
-String _ago(DateTime? t) {
-  if (t == null) return 'now';
-  final d = DateTime.now().difference(t);
-  if (d.inMinutes < 1) return 'now';
-  if (d.inHours < 1) return '${d.inMinutes}m';
-  if (d.inDays < 1) return '${d.inHours}h';
-  return '${d.inDays}d';
+  String _count(Map<TripState, List<Booking>> g, TripState s) {
+    final n = g[s]!.length;
+    return n == 0 ? '' : '($n)';
+  }
 }

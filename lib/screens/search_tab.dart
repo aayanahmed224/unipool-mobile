@@ -80,6 +80,8 @@ class _SearchTabState extends State<SearchTab> {
         builder: (context, snap) {
           final matched = <(RidePool, (double?, double?))>[];
           for (final r in snap.data ?? const <RidePool>[]) {
+            // Purani / cancel rides aur apni rides nahi
+            if (!r.isActive || r.driverId == widget.user.uid) continue;
             final d = _distances(r);
             if (d != null) matched.add((r, d));
           }
@@ -105,7 +107,7 @@ class _SearchTabState extends State<SearchTab> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: AppColors.card,
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: AppColors.line),
                 ),
@@ -141,7 +143,7 @@ class _SearchTabState extends State<SearchTab> {
                         IconButton(
                           tooltip: 'Swap pickup and drop-off',
                           onPressed: _swap,
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.swap_vert,
                             color: AppColors.pine,
                           ),

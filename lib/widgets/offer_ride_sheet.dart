@@ -7,6 +7,7 @@ import '../services/place_service.dart';
 import '../services/ride_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
+import 'bits.dart';
 import 'place_field.dart';
 
 Future<void> showOfferRideSheet(BuildContext context, AppUser driver) {
@@ -34,8 +35,35 @@ class _OfferRideForm extends StatefulWidget {
 class _OfferRideFormState extends State<_OfferRideForm> {
   Place? _from;
   Place? _to;
-  TimeOfDay _time = const TimeOfDay(hour: 8, minute: 0);
+  late TimeOfDay _time = _defaultTime();
+  late DateTime _date = _defaultDate();
+  final Set<String> _prefs = {};
   int _seats = 1;
+
+  /// Agla poora ghanta
+  static TimeOfDay _defaultTime() {
+    final n = DateTime.now().add(const Duration(hours: 1));
+    return TimeOfDay(hour: n.hour, minute: 0);
+  }
+
+  static DateTime _defaultDate() {
+    final n = DateTime.now().add(const Duration(hours: 1));
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  DateTime get _departAt =>
+      DateTime(_date.year, _date.month, _date.day, _time.hour, _time.minute);
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: now.add(const Duration(days: 30)),
+    );
+    if (picked != null) setState(() => _date = picked);
+  }
   late final _fareCtrl = TextEditingController(text: '100');
   late final _vehicleCtrl = TextEditingController(text: widget.driver.vehicle);
   bool _posting = false;
@@ -71,9 +99,26 @@ class _OfferRideFormState extends State<_OfferRideForm> {
       return;
     }
     final fare = int.tryParse(_fareCtrl.text.trim());
-    if (fare == null || fare < 0) {
+    if (fare == null || fare < 0 || fare > 20000) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Enter the fare per seat in rupees.')),
+      );
+      return;
+    }
+    if (_departAt.isBefore(DateTime.now().add(const Duration(minutes: 5)))) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('That time has passed. Pick a later time or date.'),
+        ),
+      );
+      return;
+    }
+    if (_prefs.contains(RidePrefs.womenOnly) &&
+        widget.driver.gender != 'female') {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Only women drivers can post a women-only ride.'),
+        ),
       );
       return;
     }
@@ -83,9 +128,14 @@ class _OfferRideFormState extends State<_OfferRideForm> {
       final timeText = _time.format(context);
       final myPhone = await ContactService.myPhone(widget.driver.uid)
           .catchError((_) => '');
+      final payout = await ContactService.myPayout(widget.driver.uid)
+          .catchError((_) => <String, String>{});
       await RideService.addRide(
         driverPhone: myPhone,
+        payout: payout,
         RidePool(
+          departAt: _departAt,
+          prefs: _prefs.toList(),
           driverId: widget.driver.uid,
           driverName: widget.driver.name,
           from: _from!.name,
@@ -164,6 +214,20 @@ class _OfferRideFormState extends State<_OfferRideForm> {
                 Expanded(
                   child: InkWell(
                     borderRadius: BorderRadius.circular(14),
+                    onTap: _pickDate,
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Date',
+                        prefixIcon: Icon(Icons.event),
+                      ),
+                      child: Text(dayText(_date), style: text.titleMedium),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
                     onTap: _pickTime,
                     child: InputDecorator(
                       decoration: const InputDecoration(
@@ -177,7 +241,16 @@ class _OfferRideFormState extends State<_OfferRideForm> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'The ride disappears from search 15 minutes after this time.',
+              style: text.bodyMedium?.copyWith(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
                 Expanded(
                   child: TextField(
                     controller: _fareCtrl,
@@ -194,13 +267,13 @@ class _OfferRideFormState extends State<_OfferRideForm> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.card,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: AppColors.line),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.event_seat_outlined, color: AppColors.slate),
+                  Icon(Icons.event_seat_outlined, color: AppColors.slate),
                   const SizedBox(width: 12),
                   Expanded(child: Text('Empty seats', style: text.bodyLarge)),
                   IconButton(
@@ -235,6 +308,25 @@ class _OfferRideFormState extends State<_OfferRideForm> {
                 labelText: 'Vehicle',
                 prefixIcon: Icon(Icons.directions_car_outlined),
               ),
+            ),
+            const SizedBox(height: 16),
+            Text('Ride preferences', style: text.titleMedium),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final p in RidePrefs.all)
+                  FilterChip(
+                    avatar: Icon(PrefChips.iconFor(p), size: 18),
+                    label: Text(RidePrefs.label(p)),
+                    selected: _prefs.contains(p),
+                    showCheckmark: false,
+                    onSelected: (on) => setState(
+                      () => on ? _prefs.add(p) : _prefs.remove(p),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 22),
             FilledButton(

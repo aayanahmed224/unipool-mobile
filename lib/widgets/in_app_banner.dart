@@ -105,7 +105,7 @@ class _BannerViewState extends State<_BannerView>
           direction: DismissDirection.up,
           onDismissed: (_) => widget.onDismiss(),
           child: Material(
-            color: Colors.white,
+            color: AppColors.card,
             elevation: 8,
             shadowColor: Colors.black38,
             borderRadius: BorderRadius.circular(16),

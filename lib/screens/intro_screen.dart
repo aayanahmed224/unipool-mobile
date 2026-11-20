@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -7,7 +7,7 @@ import '../theme.dart';
 import '../user_data.dart';
 import '../widgets/uni_logo.dart';
 import 'auth_screen.dart';
-import 'main_shell.dart';
+import 'onboarding_screens.dart';
 
 /// First screen after the native splash: the logo's route line draws itself,
 /// the campus pin drops in, then the name appears. Meanwhile the saved login
@@ -60,8 +60,12 @@ class _IntroScreenState extends State<IntroScreen>
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 400),
-        pageBuilder: (_, _, _) =>
-            user == null ? const AuthScreen() : MainShell(user: user),
+        pageBuilder: (_, _, _) => user != null
+            ? homeFor(user)
+            // Google se login hua lekin profile adhoora
+            : AuthService.firebaseUser != null
+            ? const CompleteProfileScreen()
+            : const AuthScreen(),
         transitionsBuilder: (_, a, _, child) =>
             FadeTransition(opacity: a, child: child),
       ),
@@ -79,7 +83,7 @@ class _IntroScreenState extends State<IntroScreen>
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: AppColors.pine,
+        backgroundColor: AppColors.headerTop,
         // Logo bilkul center mein (native splash wali jagah), text uske neeche
         body: AnimatedBuilder(
           animation: _anim,

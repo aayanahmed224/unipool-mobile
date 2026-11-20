@@ -1,11 +1,78 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../services/contact_service.dart';
+import '../services/place_service.dart';
 import '../services/ride_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
+import '../widgets/booking_card.dart';
 import '../widgets/ride_ticket.dart';
 import '../widgets/route_map.dart';
+
+/// Ghar walon / doston ko trip ki tafseel bhejo (safety)
+Future<void> shareTrip(RidePool ride) {
+  final s = ride.start;
+  final lines = [
+    'My UniPool ride',
+    '${ride.from} to ${ride.to}',
+    '${ride.dayLabel.isEmpty ? '' : '${ride.dayLabel}, '}${ride.time}',
+    'Driver: ${ride.driverName}, ${ride.vehicle}',
+    if (s != null)
+      'Pickup: https://maps.google.com/?q=${s.latitude},${s.longitude}',
+  ];
+  return SharePlus.instance.share(ShareParams(text: lines.join('\n')));
+}
+
+/// Emergency: police / rescue ko call, ya apni location share
+Future<void> showSos(BuildContext context, RidePool ride) {
+  return showModalBottomSheet<void>(
+    context: context,
+    useSafeArea: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Emergency', style: Theme.of(context).textTheme.headlineMedium),
+            const SizedBox(height: 8),
+            ListTile(
+              leading: const Icon(Icons.local_police, color: AppColors.danger),
+              title: const Text('Call Police (15)'),
+              onTap: () => ContactService.call('15'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.emergency, color: AppColors.danger),
+              title: const Text('Call Rescue (1122)'),
+              onTap: () => ContactService.call('1122'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.share_location),
+              title: const Text('Share my location and trip'),
+              subtitle: const Text('Send to family or friends'),
+              onTap: () async {
+                final here = await PlaceService.currentLocation();
+                final where = here == null
+                    ? ''
+                    : '\nI am here: https://maps.google.com/?q=${here.latitude},${here.longitude}';
+                await SharePlus.instance.share(
+                  ShareParams(
+                    text:
+                        'I need help. UniPool ride ${ride.route}, ${ride.time}. Driver: ${ride.driverName}, ${ride.vehicle}.$where',
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
 /// One ride: map of the route on top, the live ticket (with Book / Cancel)
 /// below.
@@ -54,12 +121,15 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
           return StreamBuilder<List<Booking>>(
             stream: _bookings,
             builder: (context, bookingSnap) {
-              final bookedIds = widget.user.isDriver
-                  ? <String>{}
-                  : <String>{
-                      for (final b in bookingSnap.data ?? const <Booking>[])
-                        b.rideId,
-                    };
+              final mine = widget.user.isDriver
+                  ? const <Booking>[]
+                  : (bookingSnap.data ?? const <Booking>[])
+                        .where((b) => !b.isCancelled)
+                        .toList();
+              final bookedIds = {for (final b in mine) b.rideId};
+              final myBooking = mine
+                  .where((b) => b.rideId == ride.id)
+                  .firstOrNull;
 
               return ListView(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
@@ -83,37 +153,51 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
                     bookedRideIds: bookedIds,
                     openDetailsOnTap: false,
                   ),
-                  // Seat book ho chuki ho to driver ko call karne ka button
-                  if (bookedIds.contains(ride.id))
-                    _CallDriverButton(rideId: ride.id, name: ride.driverName),
+                  // Seat book ho chuki ho: chat, live, call, pay sab yahin
+                  if (myBooking != null) ...[
+                    Text('Your seat', style: text.titleLarge),
+                    const SizedBox(height: 10),
+                    BookingCard(
+                      booking: myBooking,
+                      user: widget.user,
+                      ride: ride,
+                      state: tripState(myBooking, ride, ridesLoaded: true),
+                    ),
+                  ],
                   if (widget.user.isDriver &&
                       ride.driverId == widget.user.uid) ...[
                     const SizedBox(height: 8),
                     Text(
-                      'Riders who book this ride appear in Alerts.',
+                      'Riders who book this ride appear in Bookings.',
                       style: text.bodyMedium,
                     ),
                   ],
-                  if (!widget.user.isDriver)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.info_outline,
-                            size: 18,
-                            color: AppColors.slate,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'Pay the fare to the driver in cash at pickup.',
-                              style: text.bodyMedium,
-                            ),
-                          ),
-                        ],
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => shareTrip(ride),
+                          icon: const Icon(Icons.share_outlined),
+                          label: const Text('Share trip'),
+                        ),
                       ),
-                    ),
+                      if (myBooking != null ||
+                          ride.driverId == widget.user.uid) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => showSos(context, ride),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.danger,
+                            ),
+                            icon: const Icon(Icons.sos),
+                            label: const Text('Emergency'),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ],
               );
             },

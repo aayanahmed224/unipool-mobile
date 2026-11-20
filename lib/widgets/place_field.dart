@@ -54,7 +54,7 @@ class PlaceField extends StatelessWidget {
                   icon: const Icon(Icons.close),
                   onPressed: onClear,
                 )
-              : const Icon(Icons.map_outlined, color: AppColors.slate),
+              : Icon(Icons.map_outlined, color: AppColors.slate),
         ),
         child: Text(
           value?.name ?? emptyText,

@@ -13,8 +13,10 @@ import '../theme.dart';
 import '../data/universities.dart';
 import '../user_data.dart';
 import '../widgets/user_avatar.dart';
-import 'auth_screen.dart';
+import '../widgets/bits.dart';
 import 'main_shell.dart';
+import 'onboarding_screens.dart';
+import 'trip_screens.dart';
 
 class ProfileTab extends StatefulWidget {
   final AppUser user;
@@ -31,10 +33,19 @@ class _ProfileTabState extends State<ProfileTab> {
   late String _photo = widget.user.photo;
   late String _university = widget.user.university;
   String? _phone; // null = abhi load ho raha hai
+  late String _gender = widget.user.gender;
+  Map<String, String>? _payout;
 
   @override
   void initState() {
     super.initState();
+    if (widget.user.isDriver) {
+      ContactService.myPayout(widget.user.uid)
+          .then((p) {
+            if (mounted) setState(() => _payout = p);
+          })
+          .catchError((_) {});
+    }
     ContactService.myPhone(widget.user.uid)
         .then((p) {
           if (mounted) setState(() => _phone = p);
@@ -84,18 +95,135 @@ class _ProfileTabState extends State<ProfileTab> {
     );
     ctrl.dispose();
     if (entered == null) return;
-    final phone = entered.isEmpty ? '' : ContactService.normalize(entered);
+    final phone = ContactService.normalize(entered);
     if (phone == null) {
       _showMessage('Enter a mobile number like 0300 1234567.');
       return;
     }
+    final old = _phone ?? '';
+    if (phone == old) return;
+    // Number badalna = 2-step: pehle password (ya Google) se pehchaan
+    if (old.isNotEmpty && !await _confirmIdentity()) return;
     try {
-      await ContactService.saveMyPhone(widget.user.uid, phone);
+      await ContactService.setMyPhone(widget.user.uid, phone, oldPhone: old);
       if (!mounted) return;
       setState(() => _phone = phone);
+      _showMessage('Mobile number saved.');
+    } catch (e) {
+      _showMessage(AuthService.friendlyError(e));
+    }
+  }
+
+  /// Password dobara (Google user: Google se) — zaroori tabdeeli se pehle
+  Future<bool> _confirmIdentity() async {
+    if (!AuthService.usesPassword) {
+      try {
+        await AuthService.confirmIdentity();
+        return true;
+      } catch (e) {
+        _showMessage(AuthService.friendlyError(e));
+        return false;
+      }
+    }
+    final ctrl = TextEditingController();
+    final pw = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirm it is you'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'For your safety, enter your password to change your mobile number.',
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Password',
+                prefixIcon: Icon(Icons.lock_outline),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, ctrl.text),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (pw == null || pw.isEmpty) return false;
+    try {
+      await AuthService.confirmIdentity(password: pw);
+      return true;
+    } catch (e) {
+      _showMessage(AuthService.friendlyError(e));
+      return false;
+    }
+  }
+
+  Future<void> _editPayout() async {
+    final current = await ContactService.myPayout(widget.user.uid)
+        .catchError((_) => <String, String>{});
+    if (!mounted) return;
+    final result = await showModalBottomSheet<Map<String, String>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _PayoutSheet(current: current),
+    );
+    if (result == null) return;
+    try {
+      await ContactService.saveMyPayout(widget.user.uid, result);
+      if (!mounted) return;
+      setState(() => _payout = result);
       _showMessage(
-        phone.isEmpty ? 'Mobile number removed.' : 'Mobile number saved.',
+        result.isEmpty
+            ? 'Payment account removed. Riders pay in cash.'
+            : 'Saved. Riders see it on rides you post from now on.',
       );
+    } catch (e) {
+      _showMessage(AuthService.friendlyError(e));
+    }
+  }
+
+  Future<void> _changeGender() async {
+    var g = _gender;
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('Gender'),
+          content: GenderPicker(value: g, onChanged: (v) => setState(() => g = v)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, g),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || picked == _gender) return;
+    try {
+      await AuthService.updateGender(widget.user.uid, picked);
+      if (mounted) setState(() => _gender = picked);
     } catch (e) {
       _showMessage(AuthService.friendlyError(e));
     }
@@ -106,7 +234,7 @@ class _ProfileTabState extends State<ProfileTab> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -128,7 +256,7 @@ class _ProfileTabState extends State<ProfileTab> {
   Future<void> _changePhoto() async {
     final choice = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -247,12 +375,8 @@ class _ProfileTabState extends State<ProfileTab> {
 
   Future<void> _logout() async {
     await PushService.stop(widget.user.uid);
-    await AuthService.signOut();
     if (!mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const AuthScreen()),
-      (_) => false,
-    );
+    await signOutToLogin(context);
   }
 
   @override
@@ -294,7 +418,7 @@ class _ProfileTabState extends State<ProfileTab> {
                         shape: BoxShape.circle,
                         border: Border.all(color: AppColors.paper, width: 3),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.photo_camera,
                         size: 18,
                         color: AppColors.ink,
@@ -325,7 +449,7 @@ class _ProfileTabState extends State<ProfileTab> {
                 Text(user.name, style: text.headlineMedium),
                 if (user.isVerified) ...[
                   const SizedBox(width: 6),
-                  const Icon(Icons.verified, color: AppColors.pine),
+                  Icon(Icons.verified, color: AppColors.pine),
                 ],
               ],
             ),
@@ -336,7 +460,36 @@ class _ProfileTabState extends State<ProfileTab> {
               style: text.bodyLarge?.copyWith(color: AppColors.slate),
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 6),
+          Center(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ReviewsScreen(uid: user.uid, name: user.name),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    RatingBadge(uid: user.uid, size: 15),
+                    const SizedBox(width: 6),
+                    Text(
+                      'See reviews',
+                      style: GoogleFonts.barlow(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.pine,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
           _VerificationCard(
             verified: user.isVerified,
             universityEmail: uniEmail,
@@ -347,7 +500,7 @@ class _ProfileTabState extends State<ProfileTab> {
           const SizedBox(height: 16),
           Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.card,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: AppColors.line),
             ),
@@ -376,6 +529,17 @@ class _ProfileTabState extends State<ProfileTab> {
                   value: _university.isEmpty ? 'Not set' : _university,
                   onTap: _changeUniversity,
                 ),
+                const Divider(height: 1, indent: 56),
+                _InfoRow(
+                  icon: Icons.wc,
+                  label: 'Gender',
+                  value: switch (_gender) {
+                    'female' => 'Female',
+                    'male' => 'Male',
+                    _ => 'Not set',
+                  },
+                  onTap: _changeGender,
+                ),
                 if (user.isDriver) ...[
                   const Divider(height: 1, indent: 56),
                   _InfoRow(
@@ -383,7 +547,68 @@ class _ProfileTabState extends State<ProfileTab> {
                     label: 'Vehicle',
                     value: user.vehicle.isEmpty ? 'Not added' : user.vehicle,
                   ),
+                  const Divider(height: 1, indent: 56),
+                  _InfoRow(
+                    icon: Icons.account_balance_wallet_outlined,
+                    label: 'Get paid by',
+                    value: _payout == null
+                        ? 'Loading…'
+                        : (_payout!['number'] ?? '').isEmpty
+                        ? 'Cash only. Add JazzCash / Easypaisa'
+                        : '${PayMethod.label(_payout!['method'] ?? '')} ${_payout!['number']}',
+                    onTap: _payout == null ? null : _editPayout,
+                  ),
                 ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.dark_mode_outlined, color: AppColors.pine),
+                    const SizedBox(width: 12),
+                    Text('Appearance', style: text.titleMedium),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ValueListenableBuilder<ThemeMode>(
+                  valueListenable: ThemeController.mode,
+                  builder: (context, mode, _) => SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<ThemeMode>(
+                      segments: const [
+                        ButtonSegment(
+                          value: ThemeMode.light,
+                          icon: Icon(Icons.light_mode_outlined),
+                          label: Text('Light'),
+                        ),
+                        ButtonSegment(
+                          value: ThemeMode.dark,
+                          icon: Icon(Icons.dark_mode_outlined),
+                          label: Text('Dark'),
+                        ),
+                        ButtonSegment(
+                          value: ThemeMode.system,
+                          icon: Icon(Icons.phone_android),
+                          label: Text('Auto'),
+                        ),
+                      ],
+                      selected: {mode},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (s) => ThemeController.set(s.first),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -449,7 +674,7 @@ class _VerificationCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: verified ? AppColors.mint : Colors.white,
+        color: verified ? AppColors.mint : AppColors.card,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: verified ? AppColors.pine : AppColors.line),
       ),
@@ -519,7 +744,7 @@ class _InfoRow extends StatelessWidget {
       subtitle: Text(value, style: text.titleMedium),
       trailing: onTap == null
           ? null
-          : const Icon(Icons.chevron_right, color: AppColors.slate),
+          : Icon(Icons.chevron_right, color: AppColors.slate),
       onTap: onTap,
     );
   }
@@ -580,22 +805,22 @@ class _UniversityPickerState extends State<_UniversityPicker> {
               child: ListView(
                 children: [
                   ListTile(
-                    leading: const Icon(Icons.block, color: AppColors.slate),
+                    leading: Icon(Icons.block, color: AppColors.slate),
                     title: const Text('No university'),
                     trailing: widget.current.isEmpty
-                        ? const Icon(Icons.check, color: AppColors.pine)
+                        ? Icon(Icons.check, color: AppColors.pine)
                         : null,
                     onTap: () => Navigator.pop(context, ''),
                   ),
                   for (final u in list)
                     ListTile(
-                      leading: const Icon(
+                      leading: Icon(
                         Icons.school_outlined,
                         color: AppColors.pine,
                       ),
                       title: Text(u),
                       trailing: widget.current == u
-                          ? const Icon(Icons.check, color: AppColors.pine)
+                          ? Icon(Icons.check, color: AppColors.pine)
                           : null,
                       onTap: () => Navigator.pop(context, u),
                     ),
@@ -603,6 +828,120 @@ class _UniversityPickerState extends State<_UniversityPicker> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Driver ka payment account (JazzCash / Easypaisa / bank). Khaali = cash.
+class _PayoutSheet extends StatefulWidget {
+  final Map<String, String> current;
+
+  const _PayoutSheet({required this.current});
+
+  @override
+  State<_PayoutSheet> createState() => _PayoutSheetState();
+}
+
+class _PayoutSheetState extends State<_PayoutSheet> {
+  final _form = GlobalKey<FormState>();
+  late String _method = widget.current['method'] ?? PayMethod.jazzcash;
+  late final _number = TextEditingController(text: widget.current['number']);
+  late final _title = TextEditingController(text: widget.current['title']);
+
+  @override
+  void dispose() {
+    _number.dispose();
+    _title.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final isBank = _method == PayMethod.bank;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        child: Form(
+          key: _form,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Get paid', style: text.headlineMedium),
+              const SizedBox(height: 4),
+              Text(
+                'Riders who booked your ride see this account and send the fare to it. UniPool never holds the money.',
+                style: text.bodyMedium,
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final m in const [
+                    PayMethod.jazzcash,
+                    PayMethod.easypaisa,
+                    PayMethod.bank,
+                  ])
+                    ChoiceChip(
+                      label: Text(PayMethod.label(m)),
+                      selected: _method == m,
+                      onSelected: (_) => setState(() => _method = m),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _number,
+                keyboardType: isBank ? TextInputType.text : TextInputType.phone,
+                validator: (v) {
+                  final t = (v ?? '').replaceAll(' ', '');
+                  if (isBank) {
+                    return t.length < 10 ? 'Enter the account number or IBAN' : null;
+                  }
+                  return RegExp(r'^03\d{9}$').hasMatch(t)
+                      ? null
+                      : 'Enter the wallet number, like 03001234567';
+                },
+                decoration: InputDecoration(
+                  labelText: isBank ? 'Account number / IBAN' : 'Wallet number',
+                  prefixIcon: const Icon(Icons.numbers),
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _title,
+                textCapitalization: TextCapitalization.words,
+                validator: (v) =>
+                    (v ?? '').trim().length < 3 ? 'Enter the account title' : null,
+                decoration: InputDecoration(
+                  labelText: isBank ? 'Account title and bank' : 'Account title',
+                  prefixIcon: const Icon(Icons.badge_outlined),
+                ),
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: () {
+                  if (!_form.currentState!.validate()) return;
+                  Navigator.pop(context, {
+                    'method': _method,
+                    'number': _number.text.replaceAll(' ', ''),
+                    'title': _title.text.trim(),
+                  });
+                },
+                child: const Text('Save account'),
+              ),
+              if ((widget.current['number'] ?? '').isNotEmpty)
+                TextButton(
+                  onPressed: () => Navigator.pop(context, <String, String>{}),
+                  style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                  child: const Text('Remove, cash only'),
+                ),
+            ],
+          ),
         ),
       ),
     );

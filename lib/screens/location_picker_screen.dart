@@ -227,7 +227,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                     elevation: 4,
                     shadowColor: Colors.black26,
                     borderRadius: BorderRadius.circular(16),
-                    color: Colors.white,
+                    color: AppColors.card,
                     child: Row(
                       children: [
                         IconButton(
@@ -299,7 +299,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                     FloatingActionButton.small(
                       heroTag: 'my-location',
                       tooltip: 'Use my location',
-                      backgroundColor: Colors.white,
+                      backgroundColor: AppColors.card,
                       foregroundColor: AppColors.pine,
                       onPressed: _locating ? null : _useMyLocation,
                       child: _locating
@@ -314,7 +314,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                     Material(
                       elevation: 6,
                       shadowColor: Colors.black26,
-                      color: Colors.white,
+                      color: AppColors.card,
                       borderRadius: BorderRadius.circular(20),
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -382,7 +382,7 @@ class _ResultsCard extends StatelessWidget {
     return Material(
       elevation: 4,
       shadowColor: Colors.black26,
-      color: Colors.white,
+      color: AppColors.card,
       borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
@@ -393,7 +393,7 @@ class _ResultsCard extends StatelessWidget {
           itemCount: results.length,
           separatorBuilder: (_, _) => const Divider(height: 1),
           itemBuilder: (context, i) => ListTile(
-            leading: const Icon(Icons.place_outlined, color: AppColors.pine),
+            leading: Icon(Icons.place_outlined, color: AppColors.pine),
             title: Text(results[i].name),
             onTap: () => onPick(results[i]),
           ),
@@ -409,7 +409,7 @@ class _NoResults extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: AppColors.card,
       borderRadius: BorderRadius.circular(16),
       child: const Padding(
         padding: EdgeInsets.all(14),
@@ -440,8 +440,8 @@ class _QuickPicks extends StatelessWidget {
                   e.key,
                   style: GoogleFonts.barlow(fontWeight: FontWeight.w600),
                 ),
-                backgroundColor: Colors.white,
-                side: const BorderSide(color: AppColors.line),
+                backgroundColor: AppColors.card,
+                side: BorderSide(color: AppColors.line),
                 elevation: 2,
                 shadowColor: Colors.black26,
                 onPressed: () => onPick(Place(e.key, e.value)),

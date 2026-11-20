@@ -1,15 +1,13 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../screens/ride_details_screen.dart';
 import '../services/auth_service.dart';
-import '../services/contact_service.dart';
-import '../services/push_service.dart';
 import '../services/ride_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
+import 'bits.dart';
+import 'booking_sheet.dart';
 import 'user_avatar.dart';
 
 /// List of ride tickets with booking / cancel handled inside.
@@ -46,57 +44,32 @@ class _RideListState extends State<RideList> {
   Future<void> _book(RidePool ride) async {
     setState(() => _busy.add(ride.id));
     try {
-      // Rider ka number booking ke saath (sirf driver dekh sakta hai)
-      final myPhone = await ContactService.myPhone(widget.user.uid)
-          .catchError((_) => '');
-      await RideService.bookSeat(
-        ride: ride,
-        passenger: widget.user,
-        passengerPhone: myPhone,
-      );
-      // Driver ko push (Cloudflare Worker), app band ho tab bhi
-      unawaited(
-        PushService.notify('booking', {
-          'bookingId': '${ride.id}_${widget.user.uid}',
-        }),
-      );
-      _showMessage('Seat booked with ${ride.driverName}.');
-    } on BookingException catch (e) {
-      _showMessage(e.message);
-    } catch (e) {
-      _showMessage(AuthService.friendlyError(e));
+      // Confirm sheet: kiraya, payment ka tareeqa, phir booking
+      final booked = await showBookingSheet(context, ride, widget.user);
+      if (booked == true) _showMessage('Seat booked with ${ride.driverName}.');
     } finally {
       if (mounted) setState(() => _busy.remove(ride.id));
     }
   }
 
   Future<void> _cancel(RidePool ride) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancel this ride?'),
-        content: Text(
-          '${ride.route} at ${ride.time} will be removed for everyone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep ride'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            child: const Text('Cancel ride'),
-          ),
-        ],
-      ),
+    final reason = await askCancelReason(
+      context,
+      title: 'Cancel this ride?',
+      body:
+          '${ride.route}, ${ride.dayLabel} ${ride.time}. Riders who booked get a notification.',
+      reasons: const [
+        'Change of plans',
+        'Vehicle problem',
+        'Running late / emergency',
+        'Not enough riders',
+        'Other',
+      ],
+      confirmLabel: 'Cancel ride',
     );
-    if (confirmed != true) return;
+    if (reason == null) return;
     try {
-      // Booked riders ko push pehle (ride delete hone ke baad Worker use
-      // parh nahi sakta)
-      await PushService.notify('cancel', {'rideId': ride.id});
-      await RideService.deleteRide(ride.id);
+      await RideService.cancelRide(ride, reason);
       _showMessage('Ride cancelled.');
     } catch (e) {
       _showMessage(AuthService.friendlyError(e));
@@ -105,15 +78,16 @@ class _RideListState extends State<RideList> {
 
   @override
   Widget build(BuildContext context) {
+    var i = 0;
     return Column(
       children: [
-        for (final ride in widget.rides) ...[
+        for (final ride in widget.rides) Appear(index: i++, child: Column(children: [
           if ((widget.notes[ride.id] ?? '').isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(left: 4, bottom: 6),
               child: Row(
                 children: [
-                  const Icon(Icons.near_me, size: 16, color: AppColors.pine),
+                  Icon(Icons.near_me, size: 16, color: AppColors.pine),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -145,12 +119,18 @@ class _RideListState extends State<RideList> {
                   : null,
             ),
           ),
-        ],
+        ])),
       ],
     );
   }
 
   Widget _actionFor(RidePool ride) {
+    if (ride.isCancelled) {
+      return StatusPill(label: 'Cancelled', color: AppColors.danger);
+    }
+    if (ride.isPast) {
+      return StatusPill(label: 'Completed', color: AppColors.slate);
+    }
     if (ride.driverId == widget.user.uid) {
       return OutlinedButton(
         onPressed: () => _cancel(ride),
@@ -199,7 +179,7 @@ class _BookedChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.check_circle, color: AppColors.pine, size: 18),
+          Icon(Icons.check_circle, color: AppColors.pine, size: 18),
           const SizedBox(width: 6),
           Text(
             'Booked',
@@ -239,7 +219,7 @@ class RideTicket extends StatelessWidget {
       borderRadius: BorderRadius.circular(18),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.card,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: borderColor, width: highlight ? 1.5 : 1),
         ),
@@ -259,7 +239,12 @@ class RideTicket extends StatelessWidget {
                           children: [
                             Text(ride.time, style: text.displaySmall),
                             const SizedBox(height: 2),
-                            Text('Departure', style: text.bodyMedium),
+                            Text(
+                              ride.dayLabel.isEmpty
+                                  ? 'Departure'
+                                  : 'Departs ${ride.dayLabel}',
+                              style: text.bodyMedium,
+                            ),
                           ],
                         ),
                       ),
@@ -290,7 +275,7 @@ class RideTicket extends StatelessWidget {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.map_outlined,
                               size: 18,
                               color: AppColors.pine,
@@ -307,6 +292,10 @@ class RideTicket extends StatelessWidget {
                         ),
                     ],
                   ),
+                  if (ride.prefs.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    PrefChips(prefs: ride.prefs),
+                  ],
                 ],
               ),
             ),
@@ -326,10 +315,18 @@ class RideTicket extends StatelessWidget {
                           style: text.titleMedium,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        Text(
-                          ride.vehicle,
-                          style: text.bodyMedium,
-                          overflow: TextOverflow.ellipsis,
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                ride.vehicle,
+                                style: text.bodyMedium,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            RatingBadge(uid: ride.driverId, size: 12.5),
+                          ],
                         ),
                       ],
                     ),

@@ -36,7 +36,7 @@ class EmptyNote extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.line),
       ),
@@ -68,7 +68,7 @@ class ErrorNote extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFFCEEEE),
+        color: AppColors.dangerSoft,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(

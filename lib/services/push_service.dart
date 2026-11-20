@@ -14,6 +14,8 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import '../user_data.dart';
+import 'notification_service.dart';
+import 'social_service.dart';
 
 /// Real push notifications (like WhatsApp): Firebase Cloud Messaging +
 /// our Cloudflare Worker (cloudflare/worker.js). Works when the app is
@@ -28,6 +30,7 @@ class PushService {
 
   static final _messaging = FirebaseMessaging.instance;
   static StreamSubscription<String>? _refreshSub;
+  static StreamSubscription<RemoteMessage>? _fgSub;
   static String? _token;
 
   static DocumentReference<Map<String, dynamic>> _doc(String uid) =>
@@ -54,6 +57,19 @@ class PushService {
       } else {
         await _messaging.subscribeToTopic('new-rides');
       }
+      // App khuli ho to Android FCM notification khud nahi dikhata.
+      // Booking / nayi ride / ride cancel ke banner MainShell dikhata hai;
+      // baaqi (chat, payment, rider ne seat chhodi) yahan se.
+      await _fgSub?.cancel();
+      _fgSub = FirebaseMessaging.onMessage.listen((m) {
+        final type = m.data['type'];
+        if (!const {'chat', 'payment', 'riderCancel'}.contains(type)) return;
+        if (type == 'chat' && m.data['bookingId'] == ChatService.openBookingId) {
+          return;
+        }
+        final n = m.notification;
+        if (n != null) NotificationService.show(n.title ?? 'UniPool', n.body ?? '');
+      });
     } catch (e) {
       debugPrint('Push setup failed: $e');
     }
@@ -65,6 +81,8 @@ class PushService {
     try {
       await _refreshSub?.cancel();
       _refreshSub = null;
+      await _fgSub?.cancel();
+      _fgSub = null;
       final t = _token ?? await _messaging.getToken();
       if (t != null) {
         await _doc(uid).set({

@@ -8,19 +8,21 @@ import '../services/background_check.dart';
 import '../services/notification_service.dart';
 import '../services/push_service.dart';
 import '../services/ride_service.dart';
+import '../theme.dart';
 import '../user_data.dart';
 import '../widgets/in_app_banner.dart';
 import '../widgets/offer_ride_sheet.dart';
 import 'alerts_tab.dart';
 import 'home_tab.dart';
+import 'my_rides_tab.dart';
 import 'profile_tab.dart';
 import 'ride_details_screen.dart';
 import 'search_tab.dart';
 
-/// Logged-in app: bottom navigation with Rides, Search, Alerts and Profile.
-/// Also watches Firestore and shows in-app banners while the app is open:
-///  - driver: a student booked a seat on your ride
-///  - student: a new ride was posted / a ride you booked was cancelled
+/// Logged-in app. Rider aur driver ke tabs alag:
+///  - Rider:  Home, Search, Trips, Profile
+///  - Driver: Home, My rides, Bookings, Profile
+/// Firestore dekh kar in-app banners bhi dikhata hai.
 class MainShell extends StatefulWidget {
   final AppUser user;
 
@@ -34,8 +36,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   // App screen par hai (banner) ya minimize (system notification)
   bool _inForeground = true;
 
-  static const _alertsTab = 2;
+  static const _tripsTab = 2;
   int _tab = 0;
+  DateTime? _lastBack;
 
   // Har tab ka apna listener; Firestore andar se ek connection share karta hai
   late final Stream<List<RidePool>> _homeRides = RideService.watchRides();
@@ -92,22 +95,52 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   void _onBookings(List<Booking> next) {
-    final oldIds = _bookings.map((b) => b.id).toSet();
+    final old = {for (final b in _bookings) b.id: b};
     final firstLoad = !_bookingsLoaded;
     setState(() {
       _bookings = next;
       _bookingsLoaded = true;
     });
-    if (firstLoad || !_user.isDriver) return;
+    if (firstLoad) return;
 
-    // Driver: nayi booking aayi
-    for (final b in next.where((b) => !oldIds.contains(b.id))) {
-      _notify(
-        BannerKind.booking,
-        '${b.passengerName} booked a seat',
-        b.time.isEmpty ? b.route : '${b.route} at ${b.time}',
-        onTap: _openAlerts,
-      );
+    for (final b in next) {
+      final before = old[b.id];
+      if (_user.isDriver) {
+        // Driver: nayi booking (ya cancel ke baad dobara)
+        if (!b.isCancelled && (before == null || before.isCancelled)) {
+          _notify(
+            BannerKind.booking,
+            '${b.passengerName} booked a seat',
+            b.time.isEmpty ? b.route : '${b.route} at ${b.time}',
+            onTap: _openTrips,
+          );
+        }
+        // Rider ne seat chhod di
+        if (b.isCancelled && before != null && !before.isCancelled) {
+          _notify(
+            BannerKind.cancelled,
+            '${b.passengerName} cancelled their seat',
+            b.cancelReason.isEmpty ? b.route : '${b.route}. ${b.cancelReason}',
+            onTap: _openTrips,
+          );
+        }
+        // Rider: "maine pay kar diya"
+        if (b.payStatus == 'sent' && before?.payStatus != 'sent') {
+          _notify(
+            BannerKind.booking,
+            '${b.passengerName} says they paid Rs ${b.price}',
+            'Check your ${PayMethod.label(b.payMethod)} and confirm in Bookings.',
+            onTap: _openTrips,
+          );
+        }
+      } else if (b.isPaid && before != null && !before.isPaid) {
+        _notify(
+          BannerKind.booking,
+          'Payment confirmed',
+          '${b.driverName} received Rs ${b.price}. Your receipt is in Trips.',
+          onTap: _openTrips,
+        );
+      }
     }
   }
 
@@ -117,35 +150,44 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     setState(() => _rides = map);
     if (_user.isDriver) return;
 
-    final booked = _bookings.map((b) => b.rideId).toSet();
+    final booked = _bookings
+        .where((b) => !b.isCancelled)
+        .map((b) => b.rideId)
+        .toSet();
     // Pehli load: jo booked rides pehle se hat chuki hain unhe "dekhi hui"
     // maan lo, taake background unki notification na bheje
     if (old == null) {
       BackgroundCheck.markSeenNow(
-        cancelledRideIds: booked.where((id) => !map.containsKey(id)),
+        cancelledRideIds: booked.where(
+          (id) => !map.containsKey(id) || map[id]!.isCancelled,
+        ),
       );
       return;
     }
 
-    // Student: jis ride par seat book thi wo cancel ho gayi
-    for (final gone in old.values.where((r) => !map.containsKey(r.id))) {
-      if (booked.contains(gone.id)) {
-        BackgroundCheck.markSeenNow(cancelledRideIds: [gone.id]);
+    // Rider: jis ride par seat book thi wo cancel ho gayi
+    for (final before in old.values.where((r) => !r.isCancelled)) {
+      final now = map[before.id];
+      final gone = now == null || now.isCancelled;
+      if (gone && booked.contains(before.id)) {
+        BackgroundCheck.markSeenNow(cancelledRideIds: [before.id]);
+        final reason = now?.cancelReason ?? '';
         _notify(
           BannerKind.cancelled,
           'Ride cancelled',
-          '${gone.driverName} cancelled ${gone.route} at ${gone.time}.',
-          onTap: _openAlerts,
+          '${before.driverName} cancelled ${before.route} at ${before.time}.'
+              '${reason.isEmpty ? '' : ' $reason'}',
+          onTap: _openTrips,
         );
       }
     }
 
-    // Student: nayi ride post hui
-    for (final r in next.where((r) => !old.containsKey(r.id))) {
+    // Rider: nayi ride post hui
+    for (final r in next.where((r) => !old.containsKey(r.id) && r.isActive)) {
       _notify(
         BannerKind.newRide,
         'New ride: ${r.from} to ${r.to}',
-        '${r.driverName} leaves at ${r.time}. ${r.seatsLeft} '
+        '${r.driverName} leaves ${r.dayLabel.isEmpty ? 'at' : '${r.dayLabel},'} ${r.time}. ${r.seatsLeft} '
             '${r.seatsLeft == 1 ? 'seat' : 'seats'}, Rs ${r.pricePerSeat} each.',
         onTap: () => Navigator.push(
           context,
@@ -166,7 +208,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     bool countsAsUnread = true,
   }) {
     if (!mounted) return;
-    if (countsAsUnread && (_tab != _alertsTab || !_inForeground)) {
+    if (countsAsUnread && (_tab != _tripsTab || !_inForeground)) {
       setState(() => _unread++);
     }
     if (!_inForeground) {
@@ -183,81 +225,189 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     );
   }
 
-  void _openAlerts() => _selectTab(_alertsTab);
+  void _openTrips() => _selectTab(_tripsTab);
 
-  void _selectTab(int i) => setState(() {
-    _tab = i;
-    if (i == _alertsTab) _unread = 0;
-  });
+  void _selectTab(int i) {
+    if (i == _tab) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _tab = i;
+      if (i == _tripsTab) _unread = 0;
+    });
+  }
 
   void _openOfferRide() => showOfferRideSheet(context, _user);
+
+  /// Back: pehle Home tab par, phir "dobara dabayein" (ek dafa mein band
+  /// na ho)
+  void _onBack() {
+    if (_tab != 0) {
+      _selectTab(0);
+      return;
+    }
+    final now = DateTime.now();
+    if (_lastBack != null &&
+        now.difference(_lastBack!) < const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBack = now;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Press back again to exit'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+  }
 
   @override
   Widget build(BuildContext context) {
     final user = _user;
     final bookedIds = user.isDriver
         ? <String>{}
-        : _bookings.map((b) => b.rideId).toSet();
+        : _bookings.where((b) => !b.isCancelled).map((b) => b.rideId).toSet();
+
+    final trips = TripsTab(
+      user: user,
+      bookings: _bookings,
+      rides: _rides,
+      loading: !_bookingsLoaded,
+    );
 
     final tabs = [
       HomeTab(
         user: user,
         rides: _homeRides,
+        bookings: _bookings,
         bookedRideIds: bookedIds,
         onSearchTap: () => _selectTab(1),
         onOfferRide: _openOfferRide,
+        onOpenTrips: _openTrips,
       ),
-      SearchTab(user: user, rides: _searchRides, bookedRideIds: bookedIds),
-      AlertsTab(
-        user: user,
-        bookings: _bookings,
-        activeRideIds: _rides?.keys.toSet(),
-        loading: !_bookingsLoaded,
-      ),
+      if (user.isDriver)
+        MyRidesTab(
+          user: user,
+          rides: _rides,
+          bookings: _bookings,
+          onOfferRide: _openOfferRide,
+        )
+      else
+        SearchTab(user: user, rides: _searchRides, bookedRideIds: bookedIds),
+      trips,
       ProfileTab(user: user),
     ];
 
-    // Halki background par status bar icons gehre
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
-      child: Scaffold(
-        body: IndexedStack(index: _tab, children: tabs),
-        floatingActionButton: user.isDriver && _tab == 0
-            ? FloatingActionButton.extended(
-                onPressed: _openOfferRide,
-                icon: const Icon(Icons.add_road),
-                label: const Text('Offer a ride'),
-              )
-            : null,
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: _selectTab,
-          destinations: [
-            const NavigationDestination(
-              icon: Icon(Icons.directions_car_outlined),
-              selectedIcon: Icon(Icons.directions_car),
-              label: 'Rides',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.search),
-              label: 'Search',
-            ),
-            NavigationDestination(
-              icon: Badge(
-                isLabelVisible: _unread > 0,
-                label: Text('$_unread'),
-                child: const Icon(Icons.notifications_none),
+    final tripsIcon = Badge(
+      isLabelVisible: _unread > 0,
+      label: Text('$_unread'),
+      child: Icon(
+        user.isDriver ? Icons.groups_outlined : Icons.confirmation_number_outlined,
+      ),
+    );
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onBack();
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        // Home ka header hara hai: wahan safed icons
+        value: _tab == 0 ? SystemUiOverlayStyle.light : ThemeController.overlay,
+        child: Scaffold(
+          body: _FadeIndexedStack(index: _tab, children: tabs),
+          floatingActionButton: user.isDriver && _tab == 1
+              ? FloatingActionButton.extended(
+                  onPressed: _openOfferRide,
+                  icon: const Icon(Icons.add_road),
+                  label: const Text('Offer a ride'),
+                )
+              : null,
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _tab,
+            onDestinationSelected: _selectTab,
+            animationDuration: const Duration(milliseconds: 400),
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                selectedIcon: Icon(Icons.home),
+                label: 'Home',
               ),
-              selectedIcon: const Icon(Icons.notifications),
-              label: 'Alerts',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: 'Profile',
-            ),
-          ],
+              if (user.isDriver)
+                const NavigationDestination(
+                  icon: Icon(Icons.route_outlined),
+                  selectedIcon: Icon(Icons.route),
+                  label: 'My rides',
+                )
+              else
+                const NavigationDestination(
+                  icon: Icon(Icons.search),
+                  label: 'Search',
+                ),
+              NavigationDestination(
+                icon: tripsIcon,
+                selectedIcon: Icon(
+                  user.isDriver ? Icons.groups : Icons.confirmation_number,
+                ),
+                label: user.isDriver ? 'Bookings' : 'Trips',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.person_outline),
+                selectedIcon: Icon(Icons.person),
+                label: 'Profile',
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+/// IndexedStack (har tab ki haalat yaad rehti hai) + tab badalne par
+/// halka fade aur slide.
+class _FadeIndexedStack extends StatefulWidget {
+  final int index;
+  final List<Widget> children;
+
+  const _FadeIndexedStack({required this.index, required this.children});
+
+  @override
+  State<_FadeIndexedStack> createState() => _FadeIndexedStackState();
+}
+
+class _FadeIndexedStackState extends State<_FadeIndexedStack>
+    with SingleTickerProviderStateMixin {
+  late final _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+    value: 1,
+  );
+
+  @override
+  void didUpdateWidget(_FadeIndexedStack old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index) _ctrl.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final curve = CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic);
+    return FadeTransition(
+      opacity: curve,
+      child: SlideTransition(
+        position: Tween(
+          begin: const Offset(0, 0.02),
+          end: Offset.zero,
+        ).animate(curve),
+        child: IndexedStack(index: widget.index, children: widget.children),
       ),
     );
   }
