@@ -49,3 +49,6 @@ app.*.map.json
 
 # Test account passwords (local only)
 test_accounts.md
+
+# Kotlin compiler sessions
+android/.kotlin/
