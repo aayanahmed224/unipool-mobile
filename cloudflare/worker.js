@@ -152,6 +152,13 @@ async function handle(body, callerUid, projectId, access) {
         data: { type: 'payment', bookingId: body.bookingId },
       });
     }
+    if (b.payStatus === 'refunded' && b.driverId === callerUid) {
+      return sendAll(projectId, access, await db.tokensOf(b.passengerId), {
+        title: 'Refund sent',
+        body: `${b.driverName || 'The driver'} returned Rs ${b.pricePerSeat || ''}. Your refund slip is in Trips.`,
+        data: { type: 'payment', bookingId: body.bookingId },
+      });
+    }
     throw httpError(403, 'nothing to send');
   }
 

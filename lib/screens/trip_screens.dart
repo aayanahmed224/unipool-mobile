@@ -75,16 +75,17 @@ class _ChatScreenState extends State<ChatScreen> {
       await ChatService.send(widget.booking.id, widget.me.uid, t);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AuthService.friendlyError(e))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AuthService.friendlyError(e))));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final name = _otherName.isEmpty ? (_iAmDriver ? 'Rider' : 'Driver') : _otherName;
+    final name = _otherName.isEmpty
+        ? (_iAmDriver ? 'Rider' : 'Driver')
+        : _otherName;
 
     return Scaffold(
       appBar: AppBar(
@@ -116,6 +117,10 @@ class _ChatScreenState extends State<ChatScreen> {
               stream: _stream,
               builder: (context, snap) {
                 final msgs = snap.data ?? const <ChatMessage>[];
+                // Screen khuli hai = doosre ke messages parh liye
+                if (msgs.isNotEmpty) {
+                  ChatService.markRead(widget.booking.id, widget.me.uid, msgs);
+                }
                 if (snap.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
                 }
@@ -152,7 +157,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 for (final q in _quick)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: ActionChip(label: Text(q), onPressed: () => _send(q)),
+                    child: ActionChip(
+                      label: Text(q),
+                      onPressed: () => _send(q),
+                    ),
                   ),
               ],
             ),
@@ -233,12 +241,39 @@ class _Bubble extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              Text(
-                msg.at == null ? 'sending' : clockText(msg.at!),
-                style: GoogleFonts.barlow(
-                  fontSize: 11,
-                  color: mine ? Colors.white70 : AppColors.slate,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    msg.at == null ? '' : clockText(msg.at!),
+                    style: GoogleFonts.barlow(
+                      fontSize: 11,
+                      color: mine ? Colors.white70 : AppColors.slate,
+                    ),
+                  ),
+                  // WhatsApp jaise: 🕓 bhej rahe, ✓ pahunch gaya, ✓✓ parh liya
+                  if (mine) ...[
+                    const SizedBox(width: 4),
+                    Tooltip(
+                      message: msg.at == null
+                          ? 'Sending'
+                          : msg.read
+                          ? 'Read'
+                          : 'Sent',
+                      child: Icon(
+                        msg.at == null
+                            ? Icons.schedule
+                            : msg.read
+                            ? Icons.done_all
+                            : Icons.done,
+                        size: 15,
+                        color: msg.read
+                            ? const Color(0xFF9BF0C0)
+                            : Colors.white70,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ],
           ),
@@ -296,8 +331,7 @@ class _LiveLocationScreenState extends State<LiveLocationScreen> {
     if (!mounted) return;
     if (first == null) {
       setState(
-        () => _error =
-            'Turn on location and allow UniPool to use it to share where you are.',
+        () => _error = 'Turn on location and allow UniPool to use it to share where you are.',
       );
       return;
     }
@@ -362,7 +396,9 @@ class _LiveLocationScreenState extends State<LiveLocationScreen> {
             final ago = otherAt == null
                 ? 'just now'
                 : '${DateTime.now().difference(otherAt).inMinutes} min ago';
-            final dist = _me == null ? '' : _distText(PlaceService.km(_me!, other));
+            final dist = _me == null
+                ? ''
+                : _distText(PlaceService.km(_me!, other));
             status = '$_otherName is $dist away. Updated $ago.';
           }
 
@@ -437,11 +473,19 @@ class _LiveLocationScreenState extends State<LiveLocationScreen> {
                           const SizedBox(width: 6),
                           Text('You', style: text.bodyMedium),
                           const SizedBox(width: 16),
-                          const Icon(Icons.circle, size: 12, color: AppColors.danger),
+                          const Icon(
+                            Icons.circle,
+                            size: 12,
+                            color: AppColors.danger,
+                          ),
                           const SizedBox(width: 6),
                           Text(_otherName, style: text.bodyMedium),
                           const SizedBox(width: 16),
-                          const Icon(Icons.location_on, size: 14, color: AppColors.signal),
+                          const Icon(
+                            Icons.location_on,
+                            size: 14,
+                            color: AppColors.signal,
+                          ),
                           const SizedBox(width: 4),
                           Text('Pickup', style: text.bodyMedium),
                         ],
@@ -500,10 +544,7 @@ class _PersonDot extends StatelessWidget {
 
 /// Rider: driver ka JazzCash / Easypaisa / bank account dekhe, paise bheje,
 /// phir "I have paid".
-Future<void> showPaySheet(
-  BuildContext context,
-  Booking booking,
-) {
+Future<void> showPaySheet(BuildContext context, Booking booking) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -537,14 +578,15 @@ class _PaySheetState extends State<_PaySheet> {
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Thanks. The driver will confirm and you get a receipt.'),
+          content: Text(
+            'Thanks. The driver will confirm and you get a receipt.',
+          ),
         ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AuthService.friendlyError(e))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AuthService.friendlyError(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -676,10 +718,26 @@ class _PaySheetState extends State<_PaySheet> {
 class ReceiptScreen extends StatelessWidget {
   final Booking booking;
 
-  const ReceiptScreen({super.key, required this.booking});
+  /// true = refund slip (ride cancel hui, paise wapas)
+  final bool refund;
+
+  const ReceiptScreen({super.key, required this.booking, this.refund = false});
 
   String get _plain {
     final b = booking;
+    if (refund) {
+      return [
+        'UniPool refund slip ${b.refundNo}',
+        'For receipt: ${b.receiptNo}',
+        'Route: ${b.route}',
+        if (b.departAt != null) 'Ride: ${fullDateText(b.departAt!)}',
+        'Refunded to: ${b.passengerName}',
+        'Refunded by: ${b.driverName}',
+        'Amount: Rs ${b.price}',
+        if (b.refundedAt != null) 'Refunded: ${fullDateText(b.refundedAt!)}',
+        if (b.cancelReason.isNotEmpty) 'Reason: ${b.cancelReason}',
+      ].join('\n');
+    }
     return [
       'UniPool receipt ${b.receiptNo}',
       'Route: ${b.route}',
@@ -709,7 +767,7 @@ class ReceiptScreen extends StatelessWidget {
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Receipt')),
+      appBar: AppBar(title: Text(refund ? 'Refund slip' : 'Receipt')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
@@ -726,10 +784,17 @@ class ReceiptScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.verified, color: AppColors.pine, size: 30),
+                      Icon(
+                        refund ? Icons.assignment_return : Icons.verified,
+                        color: AppColors.pine,
+                        size: 30,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Text('Payment received', style: text.titleLarge),
+                        child: Text(
+                          refund ? 'Refund sent' : 'Payment received',
+                          style: text.titleLarge,
+                        ),
                       ),
                     ],
                   ),
@@ -743,22 +808,33 @@ class ReceiptScreen extends StatelessWidget {
                     ),
                   ),
                   const Divider(height: 28),
-                  row('Receipt no.', b.receiptNo),
+                  if (refund) ...[
+                    row('Refund no.', b.refundNo),
+                    row('For receipt', b.receiptNo),
+                  ] else
+                    row('Receipt no.', b.receiptNo),
                   row('Route', b.route),
-                  if (b.departAt != null) row('Ride', fullDateText(b.departAt!)),
-                  row('Rider', b.passengerName),
-                  row('Driver', b.driverName),
+                  if (b.departAt != null)
+                    row('Ride', fullDateText(b.departAt!)),
+                  row(refund ? 'Refunded to' : 'Rider', b.passengerName),
+                  row(refund ? 'Refunded by' : 'Driver', b.driverName),
                   row('Paid by', PayMethod.label(b.payMethod)),
-                  if (b.paidAt != null) row('Confirmed', fullDateText(b.paidAt!)),
+                  if (refund && b.refundedAt != null)
+                    row('Refunded', fullDateText(b.refundedAt!))
+                  else if (!refund && b.paidAt != null)
+                    row('Confirmed', fullDateText(b.paidAt!)),
+                  if (refund && b.cancelReason.isNotEmpty)
+                    row('Reason', b.cancelReason),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 18),
           FilledButton.icon(
-            onPressed: () => SharePlus.instance.share(ShareParams(text: _plain)),
+            onPressed: () =>
+                SharePlus.instance.share(ShareParams(text: _plain)),
             icon: const Icon(Icons.share),
-            label: const Text('Share receipt'),
+            label: Text(refund ? 'Share refund slip' : 'Share receipt'),
           ),
         ],
       ),
@@ -815,16 +891,17 @@ class _ReviewSheetState extends State<_ReviewSheet> {
       await ReviewService.submit(
         booking: widget.booking,
         from: widget.me,
-        toUid: _iAmDriver ? widget.booking.passengerId : widget.booking.driverId,
+        toUid: _iAmDriver
+            ? widget.booking.passengerId
+            : widget.booking.driverId,
         stars: _stars,
         comment: _ctrl.text,
       );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AuthService.friendlyError(e))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AuthService.friendlyError(e))));
       setState(() => _busy = false);
     }
   }
@@ -837,7 +914,9 @@ class _ReviewSheetState extends State<_ReviewSheet> {
         : widget.booking.driverName;
 
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
         child: Column(
@@ -858,7 +937,9 @@ class _ReviewSheetState extends State<_ReviewSheet> {
                       scale: i <= _stars ? 1.1 : 1,
                       duration: const Duration(milliseconds: 150),
                       child: Icon(
-                        i <= _stars ? Icons.star_rounded : Icons.star_outline_rounded,
+                        i <= _stars
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
                         color: AppColors.signal,
                       ),
                     ),
@@ -867,7 +948,14 @@ class _ReviewSheetState extends State<_ReviewSheet> {
             ),
             Center(
               child: Text(
-                const ['', 'Bad', 'Not great', 'Okay', 'Good', 'Excellent'][_stars],
+                const [
+                  '',
+                  'Bad',
+                  'Not great',
+                  'Okay',
+                  'Good',
+                  'Excellent',
+                ][_stars],
                 style: text.titleMedium,
               ),
             ),
@@ -913,7 +1001,9 @@ class ReviewsScreen extends StatelessWidget {
           }
           final list = snap.data!;
           if (list.isEmpty) {
-            return Center(child: Text('No reviews yet.', style: text.bodyLarge));
+            return Center(
+              child: Text('No reviews yet.', style: text.bodyLarge),
+            );
           }
           final avg = list.fold<int>(0, (s, r) => s + r.stars) / list.length;
           return ListView(
@@ -930,7 +1020,11 @@ class ReviewsScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  const Icon(Icons.star_rounded, color: AppColors.signal, size: 36),
+                  const Icon(
+                    Icons.star_rounded,
+                    color: AppColors.signal,
+                    size: 36,
+                  ),
                   const SizedBox(width: 8),
                   Text('${list.length} reviews', style: text.bodyLarge),
                 ],

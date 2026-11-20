@@ -86,6 +86,9 @@ class RideService {
     String passengerPhone = '',
     String payMethod = PayMethod.cash,
   }) async {
+    if (ride.driverId == passenger.uid) {
+      throw const BookingException('This is your own ride.');
+    }
     if (ride.womenOnly && passenger.gender != 'female') {
       throw const BookingException(
         'This ride is for women only. Set your gender in Profile if this is a mistake.',
@@ -110,6 +113,12 @@ class RideService {
       if (bookingSnap.exists &&
           (bookingSnap.data()?['status'] ?? 'booked') != 'cancelled') {
         throw const BookingException('You already booked a seat on this ride.');
+      }
+      // Pichli seat ka refund baqi ho to dobara book karne se wo record na mite
+      if (bookingSnap.exists && bookingSnap.data()?['payStatus'] == 'paid') {
+        throw const BookingException(
+          'Your refund for this ride is still pending. Ask the driver in chat.',
+        );
       }
 
       tx.update(rideRef, {'seatsLeft': live.seatsLeft - 1});
@@ -167,6 +176,15 @@ class RideService {
     await _bookings.doc(b.id).update({
       'payMethod': method,
       'payStatus': 'sent',
+    });
+    unawaited(PushService.notify('payment', {'bookingId': b.id}));
+  }
+
+  /// Driver: cancel hui ride ke paise wapas kar diye (rider ko refund slip)
+  static Future<void> markRefunded(Booking b) async {
+    await _bookings.doc(b.id).update({
+      'payStatus': 'refunded',
+      'refundedAt': FieldValue.serverTimestamp(),
     });
     unawaited(PushService.notify('payment', {'bookingId': b.id}));
   }

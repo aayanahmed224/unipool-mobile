@@ -143,10 +143,7 @@ class _SearchTabState extends State<SearchTab> {
                         IconButton(
                           tooltip: 'Swap pickup and drop-off',
                           onPressed: _swap,
-                          icon: Icon(
-                            Icons.swap_vert,
-                            color: AppColors.pine,
-                          ),
+                          icon: Icon(Icons.swap_vert, color: AppColors.pine),
                         ),
                       ],
                     ),

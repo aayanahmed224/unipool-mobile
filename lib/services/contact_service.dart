@@ -98,10 +98,9 @@ class ContactService {
     String rideId,
     String phone, {
     Map<String, String> payout = const {},
-  }) => _ride(rideId).set({
-    'phone': phone,
-    if (payout.isNotEmpty) 'payout': payout,
-  });
+  }) =>
+      _ride(rideId)
+          .set({'phone': phone, if (payout.isNotEmpty) 'payout': payout});
 
   static Future<Map<String, dynamic>> _rideContact(String rideId) async {
     try {

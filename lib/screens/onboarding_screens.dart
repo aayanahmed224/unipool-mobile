@@ -60,7 +60,10 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   void initState() {
     super.initState();
     // Har 4 second: link khol diya to khud aage
-    _poll = Timer.periodic(const Duration(seconds: 4), (_) => _check(silent: true));
+    _poll = Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => _check(silent: true),
+    );
   }
 
   @override
@@ -224,9 +227,8 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       goHome(context, user);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AuthService.friendlyError(e))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AuthService.friendlyError(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -328,7 +330,11 @@ class RoleToggle extends StatelessWidget {
   final bool isDriver;
   final ValueChanged<bool> onChanged;
 
-  const RoleToggle({super.key, required this.isDriver, required this.onChanged});
+  const RoleToggle({
+    super.key,
+    required this.isDriver,
+    required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -354,7 +360,10 @@ class RoleToggle extends StatelessWidget {
         foregroundColor: AppColors.ink,
         side: BorderSide(color: AppColors.line),
         minimumSize: const Size(0, 48),
-        textStyle: GoogleFonts.barlow(fontSize: 15, fontWeight: FontWeight.w600),
+        textStyle: GoogleFonts.barlow(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }

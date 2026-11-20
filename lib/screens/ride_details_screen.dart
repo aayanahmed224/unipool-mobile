@@ -38,7 +38,10 @@ Future<void> showSos(BuildContext context, RidePool ride) {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Emergency', style: Theme.of(context).textTheme.headlineMedium),
+            Text(
+              'Emergency',
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
             const SizedBox(height: 8),
             ListTile(
               leading: const Icon(Icons.local_police, color: AppColors.danger),

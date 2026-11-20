@@ -181,7 +181,14 @@ class HomeTab extends StatelessWidget {
     final upcoming = all
         .where((r) => r.driverId == user.uid && r.isActive)
         .length;
-    final live = bookings.where((b) => !b.isCancelled).toList();
+    final cancelledRides = {
+      for (final r in all)
+        if (r.isCancelled) r.id,
+    };
+    final live = bookings
+        .where((b) => !b.isCancelled && !cancelledRides.contains(b.rideId))
+        .toList();
+    // Sirf woh paise jo rakhne hain (cancel ride ke paise refund honge)
     final earned = live
         .where((b) => b.isPaid)
         .fold<int>(0, (s, b) => s + b.price);

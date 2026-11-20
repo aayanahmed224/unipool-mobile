@@ -64,11 +64,13 @@ class PushService {
       _fgSub = FirebaseMessaging.onMessage.listen((m) {
         final type = m.data['type'];
         if (!const {'chat', 'payment', 'riderCancel'}.contains(type)) return;
-        if (type == 'chat' && m.data['bookingId'] == ChatService.openBookingId) {
+        if (type == 'chat' &&
+            m.data['bookingId'] == ChatService.openBookingId) {
           return;
         }
         final n = m.notification;
-        if (n != null) NotificationService.show(n.title ?? 'UniPool', n.body ?? '');
+        if (n != null)
+          NotificationService.show(n.title ?? 'UniPool', n.body ?? '');
       });
     } catch (e) {
       debugPrint('Push setup failed: $e');

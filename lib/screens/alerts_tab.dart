@@ -55,7 +55,10 @@ class _TripsTabState extends State<TripsTab> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
         children: [
-          Text(user.isDriver ? 'Bookings' : 'My trips', style: text.headlineMedium),
+          Text(
+            user.isDriver ? 'Bookings' : 'My trips',
+            style: text.headlineMedium,
+          ),
           const SizedBox(height: 4),
           Text(
             user.isDriver

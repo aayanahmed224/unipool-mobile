@@ -70,7 +70,9 @@ class _RideListState extends State<RideList> {
     if (reason == null) return;
     try {
       await RideService.cancelRide(ride, reason);
-      _showMessage('Ride cancelled.');
+      _showMessage(
+        'Ride cancelled. If a rider already paid, refund them from Bookings > Cancelled.',
+      );
     } catch (e) {
       _showMessage(AuthService.friendlyError(e));
     }
@@ -81,45 +83,53 @@ class _RideListState extends State<RideList> {
     var i = 0;
     return Column(
       children: [
-        for (final ride in widget.rides) Appear(index: i++, child: Column(children: [
-          if ((widget.notes[ride.id] ?? '').isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 6),
-              child: Row(
-                children: [
-                  Icon(Icons.near_me, size: 16, color: AppColors.pine),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      widget.notes[ride.id]!,
-                      style: GoogleFonts.barlow(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.pine,
-                      ),
+        for (final ride in widget.rides)
+          Appear(
+            index: i++,
+            child: Column(
+              children: [
+                if ((widget.notes[ride.id] ?? '').isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 6),
+                    child: Row(
+                      children: [
+                        Icon(Icons.near_me, size: 16, color: AppColors.pine),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            widget.notes[ride.id]!,
+                            style: GoogleFonts.barlow(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.pine,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: RideTicket(
-              ride: ride,
-              action: _actionFor(ride),
-              highlight: ride.driverId == widget.user.uid,
-              onTap: widget.openDetailsOnTap
-                  ? () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            RideDetailsScreen(ride: ride, user: widget.user),
-                      ),
-                    )
-                  : null,
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: RideTicket(
+                    ride: ride,
+                    action: _actionFor(ride),
+                    highlight: ride.driverId == widget.user.uid,
+                    onTap: widget.openDetailsOnTap
+                        ? () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => RideDetailsScreen(
+                                ride: ride,
+                                user: widget.user,
+                              ),
+                            ),
+                          )
+                        : null,
+                  ),
+                ),
+              ],
             ),
           ),
-        ])),
       ],
     );
   }

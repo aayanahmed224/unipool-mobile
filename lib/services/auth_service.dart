@@ -27,7 +27,8 @@ class AuthService {
   static String? validateEmail(String? v) {
     final e = (v ?? '').trim();
     if (e.isEmpty) return 'Enter your email';
-    if (!_emailRe.hasMatch(e)) return 'Enter a valid email, like name@gmail.com';
+    if (!_emailRe.hasMatch(e))
+      return 'Enter a valid email, like name@gmail.com';
     return null;
   }
 
@@ -240,6 +241,21 @@ class AuthService {
   /// University save karta hai ('' = koi nahi).
   static Future<void> updateUniversity(String uid, String university) =>
       _users.doc(uid).update({'university': university});
+
+  /// Ek hi account: rider mode <-> driver mode. Driver mode ke liye gaari
+  /// chahiye (pehli dafa [vehicle] do).
+  static Future<AppUser> switchMode(
+    AppUser user, {
+    required bool toDriver,
+    String vehicle = '',
+  }) async {
+    final v = vehicle.trim().isNotEmpty ? vehicle.trim() : user.vehicle;
+    await _users.doc(user.uid).update({
+      'isDriver': toDriver,
+      if (toDriver) 'vehicle': v,
+    });
+    return user.copyWith(isDriver: toDriver, vehicle: v);
+  }
 
   static Future<void> updateGender(String uid, String gender) =>
       _users.doc(uid).update({'gender': gender});

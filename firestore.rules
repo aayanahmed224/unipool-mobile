@@ -143,12 +143,14 @@ service cloud.firestore {
           && request.resource.data.passengerId == resource.data.passengerId
           && request.resource.data.driverId == resource.data.driverId
           && request.resource.data.rideId == resource.data.rideId
-          && (request.resource.data.get('payStatus', 'unpaid') != 'paid'
-              || resource.data.get('payStatus', 'unpaid') == 'paid'))
+          && (request.resource.data.get('payStatus', 'unpaid') in ['unpaid', 'sent']
+              || request.resource.data.get('payStatus', 'unpaid') == resource.data.get('payStatus', 'unpaid')))
         // Driver: sirf payment confirm
         || (resource.data.driverId == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payStatus', 'paidAt'])
-          && request.resource.data.payStatus == 'paid')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payStatus', 'paidAt', 'refundedAt'])
+          && (request.resource.data.payStatus == 'paid'
+              || (request.resource.data.payStatus == 'refunded'
+                  && resource.data.get('payStatus', 'unpaid') == 'paid')))
       );
       allow delete: if false;
 
@@ -160,7 +162,12 @@ service cloud.firestore {
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 1000;
-        allow update, delete: if false;
+        // Doosre ka message parh liya: sirf 'read' = true
+        allow update: if signedIn() && isParty()
+          && resource.data.from != request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          && request.resource.data.read == true;
+        allow delete: if false;
       }
 
       // Live location: har banda sirf apni location likhe

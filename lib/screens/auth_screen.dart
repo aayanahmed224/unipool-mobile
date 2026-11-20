@@ -56,16 +56,16 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() => _isLoading = true);
     try {
       if (_isLogin) {
-        final user = await AuthService.signIn(email: email, password: password);
-        // Rider portal se driver login na ho, aur ulta bhi
+        var user = await AuthService.signIn(email: email, password: password);
+        // Ek account dono kaam kar sakta hai: jo upar chuna, usi mode mein
         if (_isDriver != user.isDriver) {
-          await AuthService.signOut();
-          _showMessage(
-            user.isDriver
-                ? 'This is a driver account. Switch to Driver above.'
-                : 'This is a rider account. Switch to Rider above.',
-          );
-          return;
+          if (_isDriver && user.vehicle.isEmpty) {
+            _showMessage(
+              'Logged in as a rider. To drive, add your vehicle in Profile > Switch to driver mode.',
+            );
+          } else {
+            user = await AuthService.switchMode(user, toDriver: _isDriver);
+          }
         }
         if (!mounted) return;
         goHome(context, user);
@@ -92,7 +92,12 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _google() async {
     setState(() => _googleLoading = true);
     try {
-      final user = await AuthService.signInWithGoogle();
+      var user = await AuthService.signInWithGoogle();
+      if (user != null &&
+          user.isDriver != _isDriver &&
+          (!_isDriver || user.vehicle.isNotEmpty)) {
+        user = await AuthService.switchMode(user, toDriver: _isDriver);
+      }
       if (!mounted) return;
       if (user == null) {
         // Naya Google user: role aur number
@@ -246,9 +251,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         validator: AuthService.validateEmail,
                         decoration: InputDecoration(
                           labelText: 'Email',
-                          helperText: _isLogin
-                              ? null
-                              : 'We will send a link to verify it. A university email (.edu.pk) also gets a Verified badge.',
+                          helperText: _isLogin ? null : 'We will send a link to verify it. A university email (.edu.pk) also gets a Verified badge.',
                           helperMaxLines: 2,
                           prefixIcon: const Icon(Icons.mail_outline),
                         ),
@@ -263,13 +266,13 @@ class _AuthScreenState extends State<AuthScreen> {
                               : AutofillHints.newPassword,
                         ],
                         validator: _isLogin
-                            ? (v) => (v ?? '').isEmpty ? 'Enter your password' : null
+                            ? (v) => (v ?? '').isEmpty
+                                  ? 'Enter your password'
+                                  : null
                             : AuthService.validatePassword,
                         decoration: InputDecoration(
                           labelText: 'Password',
-                          helperText: _isLogin
-                              ? null
-                              : 'At least 8 characters with a letter and a number',
+                          helperText: _isLogin ? null : 'At least 8 characters with a letter and a number',
                           prefixIcon: const Icon(Icons.lock_outline),
                           suffixIcon: IconButton(
                             tooltip: _hidePassword
@@ -320,8 +323,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           decoration: const InputDecoration(
                             labelText: 'Mobile number',
                             hintText: '0300 1234567',
-                            helperText:
-                                'One number per account. Only people you ride with can see it.',
+                            helperText: 'One number per account. Only people you ride with can see it.',
                             helperMaxLines: 2,
                             prefixIcon: Icon(Icons.phone_outlined),
                           ),
@@ -383,7 +385,9 @@ class _AuthScreenState extends State<AuthScreen> {
                             ? const SizedBox(
                                 width: 22,
                                 height: 22,
-                                child: CircularProgressIndicator(strokeWidth: 2.5),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                ),
                               )
                             : Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -436,7 +440,10 @@ class _GoogleG extends StatelessWidget {
       width: 24,
       height: 24,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+      ),
       child: ShaderMask(
         shaderCallback: (r) => const SweepGradient(
           colors: [

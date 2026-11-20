@@ -206,7 +206,10 @@ class _ProfileTabState extends State<ProfileTab> {
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
           title: const Text('Gender'),
-          content: GenderPicker(value: g, onChanged: (v) => setState(() => g = v)),
+          content: GenderPicker(
+            value: g,
+            onChanged: (v) => setState(() => g = v),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
@@ -373,6 +376,63 @@ class _ProfileTabState extends State<ProfileTab> {
     }
   }
 
+  /// Ek account se dono kaam: driver ko kabhi ride leni ho to rider mode
+  Future<void> _switchMode() async {
+    final user = widget.user;
+    final toDriver = !user.isDriver;
+    var vehicle = user.vehicle;
+    if (toDriver && vehicle.isEmpty) {
+      final ctrl = TextEditingController();
+      final v = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Your vehicle'),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              hintText: 'Honda CG 125, Suzuki Cultus',
+              prefixIcon: Icon(Icons.directions_car_outlined),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, ctrl.text.trim()),
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      );
+      ctrl.dispose();
+      if (v == null) return;
+      if (v.length < 2) {
+        _showMessage('Add your vehicle to drive, for example Honda CG 125.');
+        return;
+      }
+      vehicle = v;
+    }
+    setState(() => _working = true);
+    try {
+      final next = await AuthService.switchMode(
+        user,
+        toDriver: toDriver,
+        vehicle: vehicle,
+      );
+      // Naye mode ki notifications (riders "new-rides" topic par)
+      await PushService.start(next);
+      if (!mounted) return;
+      goHome(context, next);
+    } catch (e) {
+      _showMessage(AuthService.friendlyError(e));
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   Future<void> _logout() async {
     await PushService.stop(widget.user.uid);
     if (!mounted) return;
@@ -471,7 +531,10 @@ class _ProfileTabState extends State<ProfileTab> {
                 ),
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -508,8 +571,11 @@ class _ProfileTabState extends State<ProfileTab> {
               children: [
                 _InfoRow(
                   icon: user.isDriver ? Icons.two_wheeler : Icons.hail_outlined,
-                  label: 'Account type',
-                  value: user.isDriver ? 'Driver' : 'Rider',
+                  label: 'Mode (tap to switch)',
+                  value: user.isDriver
+                      ? 'Driver. Switch to rider to book a seat'
+                      : 'Rider. Switch to driver to offer rides',
+                  onTap: _working ? null : _switchMode,
                 ),
                 const Divider(height: 1, indent: 56),
                 _InfoRow(
@@ -862,7 +928,9 @@ class _PayoutSheetState extends State<_PayoutSheet> {
     final text = Theme.of(context).textTheme;
     final isBank = _method == PayMethod.bank;
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
         child: Form(
@@ -900,7 +968,9 @@ class _PayoutSheetState extends State<_PayoutSheet> {
                 validator: (v) {
                   final t = (v ?? '').replaceAll(' ', '');
                   if (isBank) {
-                    return t.length < 10 ? 'Enter the account number or IBAN' : null;
+                    return t.length < 10
+                        ? 'Enter the account number or IBAN'
+                        : null;
                   }
                   return RegExp(r'^03\d{9}$').hasMatch(t)
                       ? null
@@ -915,10 +985,13 @@ class _PayoutSheetState extends State<_PayoutSheet> {
               TextFormField(
                 controller: _title,
                 textCapitalization: TextCapitalization.words,
-                validator: (v) =>
-                    (v ?? '').trim().length < 3 ? 'Enter the account title' : null,
+                validator: (v) => (v ?? '').trim().length < 3
+                    ? 'Enter the account title'
+                    : null,
                 decoration: InputDecoration(
-                  labelText: isBank ? 'Account title and bank' : 'Account title',
+                  labelText: isBank
+                      ? 'Account title and bank'
+                      : 'Account title',
                   prefixIcon: const Icon(Icons.badge_outlined),
                 ),
               ),
@@ -937,7 +1010,9 @@ class _PayoutSheetState extends State<_PayoutSheet> {
               if ((widget.current['number'] ?? '').isNotEmpty)
                 TextButton(
                   onPressed: () => Navigator.pop(context, <String, String>{}),
-                  style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.danger,
+                  ),
                   child: const Text('Remove, cash only'),
                 ),
             ],

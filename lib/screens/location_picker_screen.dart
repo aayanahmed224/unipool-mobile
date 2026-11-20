@@ -175,10 +175,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
               onPositionChanged: _onMapMoved,
               onTap: (_, _) => _searchFocus.unfocus(),
             ),
-            children: [
-              const MapTiles(),
-              const MapCredit(),
-            ],
+            children: [const MapTiles(), const MapCredit()],
           ),
 
           // Fixed centre pin: its tip marks the chosen point

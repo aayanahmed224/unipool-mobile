@@ -64,6 +64,7 @@ class _OfferRideFormState extends State<_OfferRideForm> {
     );
     if (picked != null) setState(() => _date = picked);
   }
+
   late final _fareCtrl = TextEditingController(text: '100');
   late final _vehicleCtrl = TextEditingController(text: widget.driver.vehicle);
   bool _posting = false;
@@ -322,9 +323,8 @@ class _OfferRideFormState extends State<_OfferRideForm> {
                     label: Text(RidePrefs.label(p)),
                     selected: _prefs.contains(p),
                     showCheckmark: false,
-                    onSelected: (on) => setState(
-                      () => on ? _prefs.add(p) : _prefs.remove(p),
-                    ),
+                    onSelected: (on) =>
+                        setState(() => on ? _prefs.add(p) : _prefs.remove(p)),
                   ),
               ],
             ),

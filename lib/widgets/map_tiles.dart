@@ -31,7 +31,6 @@ class MapCredit extends StatelessWidget {
   const MapCredit({super.key});
 
   @override
-  Widget build(BuildContext context) => const SimpleAttributionWidget(
-    source: Text('OpenStreetMap contributors'),
-  );
+  Widget build(BuildContext context) =>
+      const SimpleAttributionWidget(source: Text('OpenStreetMap contributors'));
 }

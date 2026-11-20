@@ -66,12 +66,14 @@ class AppUser {
     String? photo,
     String? university,
     String? gender,
+    bool? isDriver,
+    String? vehicle,
   }) => AppUser(
     uid: uid,
     name: name,
     email: email,
-    isDriver: isDriver,
-    vehicle: vehicle,
+    isDriver: isDriver ?? this.isDriver,
+    vehicle: vehicle ?? this.vehicle,
     isVerified: isVerified ?? this.isVerified,
     photo: photo ?? this.photo,
     university: university ?? this.university,
@@ -259,8 +261,11 @@ class Booking {
   final String cancelReason;
 
   final String payMethod; // PayMethod
-  final String payStatus; // 'unpaid' / 'sent' (rider) / 'paid' (driver ne mana)
+  /// 'unpaid' / 'sent' (rider) / 'paid' (driver ne mana) /
+  /// 'refunded' (ride cancel hui, driver ne paise wapas kiye)
+  final String payStatus;
   final DateTime? paidAt;
+  final DateTime? refundedAt;
 
   Booking({
     required this.id,
@@ -281,15 +286,19 @@ class Booking {
     this.payMethod = PayMethod.cash,
     this.payStatus = 'unpaid',
     this.paidAt,
+    this.refundedAt,
   });
 
   bool get isCancelled => status == 'cancelled';
   bool get isPaid => payStatus == 'paid';
+  bool get isRefunded => payStatus == 'refunded';
+
+  /// Refund slip number, e.g. RF-7F3A21
+  String get refundNo => receiptNo.replaceFirst('UP-', 'RF-');
 
   /// Purani bookings mein driver ka naam / kiraya / date nahi thi: ride se lo
   Booking fillFrom(RidePool? r) {
-    if (r == null ||
-        (driverName.isNotEmpty && price > 0 && departAt != null)) {
+    if (r == null || (driverName.isNotEmpty && price > 0 && departAt != null)) {
       return this;
     }
     return Booking(
@@ -311,6 +320,7 @@ class Booking {
       payMethod: payMethod,
       payStatus: payStatus,
       paidAt: paidAt,
+      refundedAt: refundedAt,
     );
   }
 
@@ -345,6 +355,7 @@ class Booking {
       payMethod: data['payMethod'] as String? ?? PayMethod.cash,
       payStatus: data['payStatus'] as String? ?? 'unpaid',
       paidAt: (data['paidAt'] as Timestamp?)?.toDate(),
+      refundedAt: (data['refundedAt'] as Timestamp?)?.toDate(),
     );
   }
 }
@@ -382,13 +393,15 @@ class ChatMessage {
   final String id;
   final String from;
   final String text;
-  final DateTime? at;
+  final DateTime? at; // null = abhi server tak nahi pahuncha (🕓)
+  final bool read; // doosre ne parh liya (✓✓)
 
   ChatMessage({
     required this.id,
     required this.from,
     required this.text,
     this.at,
+    this.read = false,
   });
 
   factory ChatMessage.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -398,14 +411,25 @@ class ChatMessage {
       from: d['from'] as String? ?? '',
       text: d['text'] as String? ?? '',
       at: (d['at'] as Timestamp?)?.toDate(),
+      read: d['read'] as bool? ?? false,
     );
   }
 }
 
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 /// "Today", "Tomorrow", "Yesterday", ya "Mon 24 Nov"

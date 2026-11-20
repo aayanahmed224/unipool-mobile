@@ -22,7 +22,10 @@ class Appear extends StatelessWidget {
       curve: Interval(delay / (380 + delay), 1, curve: Curves.easeOutCubic),
       builder: (context, t, child) => Opacity(
         opacity: t,
-        child: Transform.translate(offset: Offset(0, 18 * (1 - t)), child: child),
+        child: Transform.translate(
+          offset: Offset(0, 18 * (1 - t)),
+          child: child,
+        ),
       ),
       child: child,
     );

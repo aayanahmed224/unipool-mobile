@@ -55,7 +55,8 @@ class _BookingCardState extends State<BookingCard> {
   bool _busy = false;
 
   Booking get b => widget.booking.fillFrom(widget.ride);
-  bool get _iAmDriver => widget.user.isDriver;
+  // Account rider aur driver dono ho sakta hai: is booking mein kaun hoon
+  bool get _iAmDriver => widget.user.uid == widget.booking.driverId;
 
   void _msg(String t) {
     if (!mounted) return;
@@ -80,7 +81,8 @@ class _BookingCardState extends State<BookingCard> {
     final reason = await askCancelReason(
       context,
       title: 'Cancel your seat?',
-      body: 'Your seat goes back to the ride and ${b.driverName.split(' ').first} gets a notification.',
+      body:
+          'Your seat goes back to the ride and ${b.driverName.split(' ').first} gets a notification.',
       reasons: const [
         'Change of plans',
         'Found another ride',
@@ -131,6 +133,35 @@ class _BookingCardState extends State<BookingCard> {
     }
   }
 
+  Future<void> _confirmRefund() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Refund sent?'),
+        content: Text(
+          'Confirm that you returned Rs ${b.price} to ${b.passengerName}. They get a refund slip.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Not yet'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Yes, refunded'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await RideService.markRefunded(b);
+      _msg('Refund recorded. Refund slip sent.');
+    } catch (e) {
+      _msg(AuthService.friendlyError(e));
+    }
+  }
+
   Future<void> _review() async {
     final done = await showReviewSheet(context, booking: b, me: widget.user);
     if (done == true) {
@@ -156,22 +187,32 @@ class _BookingCardState extends State<BookingCard> {
       TripState.cancelled => ('Cancelled', AppColors.danger, Icons.close),
     };
 
-    final payLabel = switch (b.payStatus) {
-      'paid' => 'Paid',
-      'sent' => _iAmDriver ? 'Rider says paid' : 'Waiting for driver',
-      _ => 'Not paid',
-    };
-    final payColor = switch (b.payStatus) {
-      'paid' => AppColors.pine,
-      'sent' => const Color(0xFFB86E00),
-      _ => AppColors.slate,
-    };
+    // Cancel hui ride jis ke paise mil chuke the: refund baqi
+    final refundDue = state == TripState.cancelled && b.isPaid;
+
+    final payLabel = refundDue
+        ? 'Refund due'
+        : switch (b.payStatus) {
+            'paid' => 'Paid',
+            'refunded' => 'Refunded',
+            'sent' => _iAmDriver ? 'Rider says paid' : 'Waiting for driver',
+            _ => 'Not paid',
+          };
+    final payColor = refundDue
+        ? AppColors.danger
+        : switch (b.payStatus) {
+            'paid' || 'refunded' => AppColors.pine,
+            'sent' => const Color(0xFFB86E00),
+            _ => AppColors.slate,
+          };
 
     String cancelNote = '';
     if (state == TripState.cancelled) {
       if (b.isCancelled) {
         final who = b.cancelledBy == 'rider'
-            ? (_iAmDriver ? '${b.passengerName.split(' ').first} cancelled' : 'You cancelled')
+            ? (_iAmDriver
+                  ? '${b.passengerName.split(' ').first} cancelled'
+                  : 'You cancelled')
             : 'Cancelled';
         cancelNote = b.cancelReason.isEmpty ? who : '$who: ${b.cancelReason}';
       } else {
@@ -180,6 +221,14 @@ class _BookingCardState extends State<BookingCard> {
             ? 'The driver cancelled this ride.'
             : 'The driver cancelled: $r';
       }
+    }
+
+    if (refundDue) {
+      cancelNote += _iAmDriver
+          ? '\n${b.passengerName.split(' ').first} paid Rs ${b.price}. Return it, then tap Refund sent.'
+          : '\nYou paid Rs ${b.price}. The driver should return it.';
+    } else if (b.isRefunded) {
+      cancelNote += '\nRs ${b.price} refunded.';
     }
 
     final actions = <Widget>[
@@ -198,23 +247,47 @@ class _BookingCardState extends State<BookingCard> {
           ),
         ),
       ],
-      if (state != TripState.cancelled && !_iAmDriver && !b.isPaid && b.price > 0)
+      if (state != TripState.cancelled &&
+          !_iAmDriver &&
+          !b.isPaid &&
+          b.price > 0)
         _Action(
           icon: Icons.account_balance_wallet_outlined,
           label: b.payStatus == 'sent' ? 'Paid' : 'Pay',
           onTap: () => showPaySheet(context, b),
         ),
-      if (state != TripState.cancelled && _iAmDriver && !b.isPaid && b.price > 0)
+      if (state != TripState.cancelled &&
+          _iAmDriver &&
+          !b.isPaid &&
+          b.price > 0)
         _Action(
           icon: Icons.price_check,
           label: 'Got paid',
           onTap: _confirmPaid,
         ),
-      if (b.isPaid)
+      if (b.isPaid || b.isRefunded)
         _Action(
           icon: Icons.receipt_long_outlined,
           label: 'Receipt',
           onTap: () => _open(ReceiptScreen(booking: b)),
+        ),
+      if (refundDue && _iAmDriver)
+        _Action(
+          icon: Icons.currency_exchange,
+          label: 'Refund sent',
+          onTap: _confirmRefund,
+        ),
+      if (b.isRefunded)
+        _Action(
+          icon: Icons.assignment_return_outlined,
+          label: 'Refund slip',
+          onTap: () => _open(ReceiptScreen(booking: b, refund: true)),
+        ),
+      if (refundDue && !_iAmDriver)
+        _Action(
+          icon: Icons.chat_bubble_outline,
+          label: 'Ask for refund',
+          onTap: () => _open(ChatScreen(booking: b, me: widget.user)),
         ),
       if (state == TripState.past) ...[
         _Action(
@@ -244,7 +317,10 @@ class _BookingCardState extends State<BookingCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(b.route.isEmpty ? 'Ride' : b.route, style: text.titleMedium),
+                      Text(
+                        b.route.isEmpty ? 'Ride' : b.route,
+                        style: text.titleMedium,
+                      ),
                       const SizedBox(height: 2),
                       Text(whenText, style: text.bodyMedium),
                     ],
@@ -275,7 +351,9 @@ class _BookingCardState extends State<BookingCard> {
                 ),
               ],
             ),
-            trailing: state == TripState.cancelled || b.price == 0
+            trailing:
+                (state == TripState.cancelled && !refundDue && !b.isRefunded) ||
+                    b.price == 0
                 ? null
                 : StatusPill(label: payLabel, color: payColor),
             onTap: () => _open(ReviewsScreen(uid: otherUid, name: otherName)),

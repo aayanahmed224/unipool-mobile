@@ -134,6 +134,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             onTap: _openTrips,
           );
         }
+      } else if (b.isRefunded && before != null && !before.isRefunded) {
+        _notify(
+          BannerKind.booking,
+          'Refund sent',
+          '${b.driverName} returned Rs ${b.price}. Your refund slip is in Trips.',
+          onTap: _openTrips,
+        );
       } else if (b.isPaid && before != null && !before.isPaid) {
         _notify(
           BannerKind.booking,
@@ -324,7 +331,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       isLabelVisible: _unread > 0,
       label: Text('$_unread'),
       child: Icon(
-        user.isDriver ? Icons.groups_outlined : Icons.confirmation_number_outlined,
+        user.isDriver
+            ? Icons.groups_outlined
+            : Icons.confirmation_number_outlined,
       ),
     );
 
