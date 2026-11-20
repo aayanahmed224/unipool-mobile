@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UniPool: Share the ride. Split the fuel.</title>
+  <meta name="description" content="UniPool is a ride-sharing app for university students and staff: find a seat on a ride going your way, or offer your empty seats and split the fuel cost.">
+  <link rel="icon" href="assets/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="nav">
+  <a class="brand" href="#top"><img src="assets/logo.png" alt="">UniPool</a>
+  <nav class="nav-links">
+    <a href="#features">Features</a>
+    <a href="#how">How it works</a>
+    <a href="#screens">Screens</a>
+    <a href="#tech">Technology</a>
+    <button class="btn ghost sm" id="themeBtn" type="button" aria-label="Switch light or dark mode">🌓</button>
+    <a class="btn sm" href="admin.html">Admin panel</a>
+  </nav>
+</header>
+
+<main id="top">
+  <!-- Hero -->
+  <section class="hero">
+    <div>
+      <span class="eyebrow" style="color:var(--signal)">University ride-sharing</span>
+      <h1>Share the ride.<br><span>Split the fuel.</span></h1>
+      <p>UniPool connects students and staff going the same way. Riders find a seat in seconds; drivers fill their empty seats and share the cost of fuel. Safe, verified and simple.</p>
+      <div class="cta">
+        <a class="btn signal" href="#features">Explore features</a>
+        <a class="btn ghost" href="admin.html">Open admin panel</a>
+      </div>
+      <div class="route-strip"><span class="dot"></span>Pickup<span class="line"></span>Campus 📍</div>
+    </div>
+    <div class="hero-phones" aria-hidden="true">
+      <div class="phone"><img src="assets/screens/home-rider.jpg" alt=""></div>
+      <div class="phone"><img src="assets/screens/home-driver.jpg" alt=""></div>
+    </div>
+  </section>
+
+  <!-- Live numbers (filled from Firestore if allowed) -->
+  <div class="stats-band">
+    <div class="stat-card"><b>2</b><span>roles in one account: Rider and Driver</span></div>
+    <div class="stat-card"><b>4</b><span>ways to pay: Cash, JazzCash, Easypaisa, Bank</span></div>
+    <div class="stat-card"><b>24/7</b><span>real-time updates and push notifications</span></div>
+    <div class="stat-card"><b>100%</b><span>free to run on Firebase Spark + Cloudflare</span></div>
+  </div>
+
+  <!-- Features -->
+  <section class="section" id="features">
+    <div class="section-head reveal">
+      <span class="eyebrow">Features</span>
+      <h2>Everything a campus commute needs</h2>
+      <p>Built like the ride apps people already use, with extra safety for a university community.</p>
+    </div>
+    <div class="features">
+      <article class="feature reveal"><div class="ico">🗺️</div><h3>Map-based rides</h3><p>Pick any pickup and drop-off on OpenStreetMap. Search shows rides that start and end near you, closest first.</p></article>
+      <article class="feature reveal"><div class="ico">🏍️</div><h3>Bike or car</h3><p>Drivers add a bike (1 seat) and / or a car (up to 6 seats). Riders filter by vehicle, date and distance.</p></article>
+      <article class="feature reveal"><div class="ico">🔁</div><h3>One account, two modes</h3><p>Switch between Rider and Driver from the top of Home. Drivers can book a seat too.</p></article>
+      <article class="feature reveal"><div class="ico">📅</div><h3>Scheduled & recurring</h3><p>Post a ride for a date and time, or repeat it for the next 5 weekdays. Rides disappear 15 minutes after departure.</p></article>
+      <article class="feature reveal"><div class="ico">💬</div><h3>Chat with ticks</h3><p>Every booking has its own chat with quick replies and WhatsApp-style sent / read ticks.</p></article>
+      <article class="feature reveal"><div class="ico">📍</div><h3>Live pickup location</h3><p>Rider and driver see each other on the map at pickup time, only while the screen is open.</p></article>
+      <article class="feature reveal"><div class="ico">💳</div><h3>Payments & receipts</h3><p>Pay in cash or to the driver's JazzCash / Easypaisa / bank. The driver confirms and the rider gets a shareable receipt.</p></article>
+      <article class="feature reveal"><div class="ico">↩️</div><h3>Refund slips</h3><p>If a paid ride is cancelled, it shows "Refund due". The driver marks it refunded and a refund slip is generated.</p></article>
+      <article class="feature reveal"><div class="ico">⭐</div><h3>Ratings & reviews</h3><p>After a ride both sides rate each other. Ratings show on ride cards and profiles.</p></article>
+      <article class="feature reveal"><div class="ico">🛡️</div><h3>Safety first</h3><p>Email verification, university badge, ID verification, women-only rides, SOS (15 / 1122), share trip, report and block.</p></article>
+      <article class="feature reveal"><div class="ico">🔔</div><h3>Push notifications</h3><p>Bookings, new rides, cancellations, chat and payments arrive even when the app is closed (FCM + Cloudflare Worker).</p></article>
+      <article class="feature reveal"><div class="ico">🌙</div><h3>Polished experience</h3><p>Light / dark mode, swipe between tabs, smooth animations, Google sign-in and a full trip history.</p></article>
+    </div>
+  </section>
+
+  <!-- How it works -->
+  <section class="section" id="how" style="padding-top:0">
+    <div class="section-head reveal">
+      <span class="eyebrow">How it works</span>
+      <h2>From sign-up to drop-off</h2>
+    </div>
+    <div class="steps">
+      <div class="step reveal"><h3>Sign up</h3><p>Email + password (verified) or Google. One mobile number per account.</p></div>
+      <div class="step reveal"><h3>Find or offer</h3><p>Riders search the map. Drivers post route, date, seats, fare and preferences.</p></div>
+      <div class="step reveal"><h3>Book & talk</h3><p>Book a seat, chat, call, and share live location at pickup.</p></div>
+      <div class="step reveal"><h3>Pay & rate</h3><p>Pay the driver, get a receipt, and rate each other after the ride.</p></div>
+    </div>
+  </section>
+
+  <!-- Screens -->
+  <section class="section" id="screens" style="padding-top:0">
+    <div class="section-head reveal">
+      <span class="eyebrow">Screens</span>
+      <h2>A look inside the app</h2>
+      <p>Real screenshots from the Android build.</p>
+    </div>
+    <div class="screens">
+      <figure><div class="phone"><img src="assets/screens/home-rider.jpg" alt="Rider home screen" loading="lazy"></div><figcaption>Home</figcaption></figure>
+      <figure><div class="phone"><img src="assets/screens/search.jpg" alt="Search with date and vehicle filters" loading="lazy"></div><figcaption>Search & filters</figcaption></figure>
+      <figure><div class="phone"><img src="assets/screens/offer-ride.jpg" alt="Offer a ride form" loading="lazy"></div><figcaption>Offer a ride</figcaption></figure>
+      <figure><div class="phone"><img src="assets/screens/trip-card.jpg" alt="Upcoming trip card" loading="lazy"></div><figcaption>Your next trip</figcaption></figure>
+      <figure><div class="phone"><img src="assets/screens/chat.jpg" alt="Chat between rider and driver" loading="lazy"></div><figcaption>Chat</figcaption></figure>
+      <figure><div class="phone"><img src="assets/screens/bookings.jpg" alt="Driver bookings" loading="lazy"></div><figcaption>Driver bookings</figcaption></figure>
+      <figure><div class="phone"><img src="assets/screens/receipt.jpg" alt="Payment receipt" loading="lazy"></div><figcaption>Receipt</figcaption></figure>
+      <figure><div class="phone"><img src="assets/screens/refund-slip.jpg" alt="Refund slip" loading="lazy"></div><figcaption>Refund slip</figcaption></figure>
+      <figure><div class="phone"><img src="assets/screens/home-driver.jpg" alt="Driver dashboard" loading="lazy"></div><figcaption>Driver dashboard</figcaption></figure>
+    </div>
+  </section>
+
+  <!-- Admin -->
+  <section class="section" style="padding-top:0">
+    <div class="split">
+      <div class="reveal">
+        <span class="eyebrow">For the UniPool team</span>
+        <h2 style="font-size:clamp(32px,4vw,46px)">Admin panel</h2>
+        <p style="color:var(--slate);font-size:18px">A web dashboard that reads the same live database as the app. Admins keep the community safe and the data clean.</p>
+        <a class="btn" href="admin.html">Open admin panel →</a>
+      </div>
+      <div class="admin-preview reveal">
+        <ul>
+          <li><b>Dashboard</b>: live counts and charts (rides per day, bookings, bike vs car)</li>
+          <li><b>ID verification</b>: view CNIC / licence photos, approve or reject</li>
+          <li><b>Users</b>: search, profile details, suspend or unsuspend</li>
+          <li><b>Rides & bookings</b>: filter, cancel unsafe rides, track payments and refunds</li>
+          <li><b>Reports</b>: read the chat, mark reviewing / closed, act on users</li>
+          <li><b>Reviews</b>: remove abusive reviews</li>
+          <li><b>Announcements</b>: a banner shown on every user's Home</li>
+          <li><b>Export</b>: download users, rides and bookings as CSV</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Technology -->
+  <section class="section" id="tech" style="padding-top:0">
+    <div class="section-head reveal">
+      <span class="eyebrow">Technology</span>
+      <h2>How it is built</h2>
+    </div>
+    <div class="tech reveal">
+      <span>Flutter (Android app)</span><span>Firebase Authentication</span><span>Cloud Firestore (real-time)</span>
+      <span>Firestore Security Rules</span><span>Firebase Cloud Messaging</span><span>Cloudflare Worker</span>
+      <span>OpenStreetMap + flutter_map</span><span>Nominatim geocoding</span><span>HTML5 · CSS3 · JavaScript (ES modules)</span>
+      <span>Chart.js</span><span>Firebase Web SDK</span>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>© <span id="year"></span> UniPool. Mobile App Development + Web Technologies project, COMSATS.</span>
+  <a href="admin.html">Admin panel</a>
+</footer>
+
+<script>
+  // Theme toggle (remembered in this browser)
+  const root = document.documentElement;
+  try { const t = localStorage.getItem("theme"); if (t) root.dataset.theme = t; } catch {}
+  document.getElementById("themeBtn").addEventListener("click", () => {
+    const dark = root.dataset.theme === "dark" ||
+      (!root.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+    root.dataset.theme = dark ? "light" : "dark";
+    try { localStorage.setItem("theme", root.dataset.theme); } catch {}
+  });
+  document.getElementById("year").textContent = new Date().getFullYear();
+
+  // Fade sections in while scrolling
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+  }, { threshold: 0.12 });
+  document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+</script>
+</body>
+</html>
