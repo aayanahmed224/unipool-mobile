@@ -7,8 +7,7 @@
 
 import { auth, db } from "./firebase-config.js";
 import {
-  onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup,
-  GoogleAuthProvider, signOut,
+  onAuthStateChanged, signInWithEmailAndPassword, signOut,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   collection, doc, onSnapshot, getDoc, getDocs, updateDoc, setDoc,
@@ -937,7 +936,6 @@ function zoom(src) {
 // ---------------------------------------------------------------------
 function show(which) {
   $("#loginView").hidden = which !== "login";
-  $("#deniedView").hidden = which !== "denied";
   $("#appView").hidden = which !== "app";
 }
 
@@ -964,15 +962,13 @@ $("#loginForm").addEventListener("submit", async (e) => {
     $("#loginErr").classList.add("show");
   } finally { btn.disabled = false; }
 });
-$("#googleBtn").addEventListener("click", async () => {
-  try { await signInWithPopup(auth, new GoogleAuthProvider()); }
-  catch (err) { $("#loginErr").textContent = friendlyAuthError(err); $("#loginErr").classList.add("show"); }
-});
-const doSignOut = () => signOut(auth);
-$("#logoutBtn").addEventListener("click", doSignOut);
-$("#deniedOut").addEventListener("click", doSignOut);
-$("#reloadBtn").addEventListener("click", () => location.reload());
-$("#copyUid").addEventListener("click", () => navigator.clipboard?.writeText($("#deniedUid").textContent).then(() => toast("UID copied.")));
+$("#logoutBtn").addEventListener("click", () => signOut(auth));
+
+/** Login form par galti dikhao */
+function loginError(msg) {
+  $("#loginErr").textContent = msg;
+  $("#loginErr").classList.add("show");
+}
 
 onAuthStateChanged(auth, async (user) => {
   stopData();
@@ -980,10 +976,12 @@ onAuthStateChanged(auth, async (user) => {
   if (!user) return show("login");
   let isAdmin = false;
   try { isAdmin = (await getDoc(doc(db, "admins", user.uid))).exists(); } catch { isAdmin = false; }
+  // Sirf admins/{uid} wale andar. Baqi (app ke aam users) foran bahar,
+  // aur unhe andar ka koi rasta nahi dikhaya jata.
   if (!isAdmin) {
-    $("#deniedEmail").textContent = user.email || "this account";
-    $("#deniedUid").textContent = user.uid;
-    return show("denied");
+    await signOut(auth);
+    show("login");
+    return loginError("This account does not have admin access.");
   }
   $("#meName").textContent = user.displayName || "Admin";
   $("#meEmail").textContent = user.email || "";

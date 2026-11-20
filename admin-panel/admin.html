@@ -28,8 +28,8 @@
   </aside>
   <div class="login-box">
     <form class="login-card" id="loginForm" autocomplete="on">
-      <h2>Sign in</h2>
-      <p class="muted">Use your UniPool admin account.</p>
+      <h2>Admin sign in</h2>
+      <p class="muted">Only for the UniPool team. App user accounts cannot open this panel.</p>
       <div class="err" id="loginErr"></div>
       <div class="field">
         <label for="email">Email</label>
@@ -40,25 +40,11 @@
         <input class="input" id="password" type="password" autocomplete="current-password" required minlength="6">
       </div>
       <button class="btn" style="width:100%" type="submit" id="loginBtn">Sign in</button>
-      <div class="or">or</div>
-      <button class="btn ghost" style="width:100%" type="button" id="googleBtn">Continue with Google</button>
       <p style="margin-top:22px"><a href="index.html">← Back to website</a></p>
     </form>
   </div>
 </div>
 
-<!-- ============ Not an admin ============ -->
-<div id="deniedView" class="login-box" style="min-height:100vh" hidden>
-  <div class="login-card panel" style="padding:28px">
-    <h2>Not an admin yet</h2>
-    <p class="muted">You are signed in as <b id="deniedEmail"></b>, but this account is not in the <code>admins</code> list.</p>
-    <p>To make it an admin, open <b>Firebase Console → Firestore → Data</b>, create a collection <code>admins</code> and add a document whose ID is:</p>
-    <p><code id="deniedUid" style="font-size:15px;word-break:break-all"></code>
-      <button class="btn ghost sm" type="button" id="copyUid">Copy</button></p>
-    <p class="muted">Then reload this page.</p>
-    <div class="actions"><button class="btn" type="button" id="reloadBtn">Reload</button><button class="btn ghost" type="button" id="deniedOut">Sign out</button></div>
-  </div>
-</div>
 
 <!-- ============ Dashboard shell ============ -->
 <div id="appView" class="shell" hidden>
