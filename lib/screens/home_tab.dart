@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/admin_service.dart';
+import 'account_screens.dart';
 import '../services/auth_service.dart';
 import '../services/ride_service.dart';
 import '../widgets/route_map.dart';
@@ -315,34 +316,7 @@ class _Header extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      user.isDriver ? Icons.two_wheeler : Icons.hail,
-                      size: 16,
-                      color: AppColors.signal,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      user.isDriver ? 'Driver' : 'Rider',
-                      style: GoogleFonts.barlow(
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              _ModeToggle(user: user),
             ],
           ),
           const SizedBox(height: 18),
@@ -729,6 +703,72 @@ class _AnnouncementBarState extends State<_AnnouncementBar> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Header mein Rider | Driver toggle: doosri taraf dabao to mode badal jata
+/// hai (ek hi account se dono kaam)
+class _ModeToggle extends StatelessWidget {
+  final AppUser user;
+
+  const _ModeToggle({required this.user});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget side(bool driver) {
+      final on = user.isDriver == driver;
+      return Semantics(
+        button: !on,
+        selected: on,
+        label: driver ? 'Driver mode' : 'Rider mode',
+        child: GestureDetector(
+          onTap: on ? null : () => switchModeFlow(context, user),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: on ? AppColors.signal : Colors.transparent,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  driver ? Icons.two_wheeler : Icons.hail,
+                  size: 16,
+                  color: on ? const Color(0xFF1C2421) : Colors.white70,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  driver ? 'Driver' : 'Rider',
+                  style: GoogleFonts.barlow(
+                    fontWeight: FontWeight.w700,
+                    color: on ? const Color(0xFF1C2421) : Colors.white70,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Tooltip(
+      message: user.isDriver
+          ? 'Tap Rider to book a seat'
+          : 'Tap Driver to offer rides',
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [side(false), side(true)],
+        ),
+      ),
     );
   }
 }

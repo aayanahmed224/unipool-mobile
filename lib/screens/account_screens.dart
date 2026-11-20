@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../services/admin_service.dart';
 import '../services/auth_service.dart';
+import '../services/push_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
 import 'onboarding_screens.dart';
@@ -613,6 +614,127 @@ Future<void> confirmDeleteAccount(BuildContext context, AppUser user) async {
     );
     await signOutToLogin(context);
   } catch (e) {
+    messenger.showSnackBar(
+      SnackBar(content: Text(AuthService.friendlyError(e))),
+    );
+  }
+}
+
+// ======================================================================
+// Rider <-> Driver mode switch (Home header ka button + Profile)
+// ======================================================================
+
+/// Ek hi account se dono kaam. Driver mode pehli dafa: gaari ka naam.
+Future<void> switchModeFlow(BuildContext context, AppUser user) async {
+  final toDriver = !user.isDriver;
+  final messenger = ScaffoldMessenger.of(context);
+  var vehicle = user.vehicle;
+
+  if (toDriver && vehicle.isEmpty) {
+    final ctrl = TextEditingController();
+    final v = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Start driving'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Which vehicle will you drive? Riders see it on your rides.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                hintText: 'Honda CG 125, Suzuki Cultus',
+                prefixIcon: Icon(Icons.directions_car_outlined),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, ctrl.text.trim()),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (v == null) return;
+    if (v.length < 2) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Add your vehicle to drive, for example Honda CG 125.'),
+        ),
+      );
+      return;
+    }
+    vehicle = v;
+  }
+  if (!context.mounted) return;
+
+  // Chhota sa "badal raha hai" pardah
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => PopScope(
+      canPop: false,
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                toDriver ? Icons.two_wheeler : Icons.hail,
+                size: 40,
+                color: AppColors.pine,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                toDriver ? 'Switching to Driver…' : 'Switching to Rider…',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 14),
+              const SizedBox(width: 120, child: LinearProgressIndicator()),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  try {
+    final next = await AuthService.switchMode(
+      user,
+      toDriver: toDriver,
+      vehicle: vehicle,
+    );
+    // Naye mode ki notifications (riders "new-rides" topic par)
+    await PushService.start(next);
+    if (!context.mounted) return;
+    goHome(context, next);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          toDriver
+              ? 'Driver mode. Offer a ride from Home.'
+              : 'Rider mode. Find and book a seat.',
+        ),
+      ),
+    );
+  } catch (e) {
+    if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
     messenger.showSnackBar(
       SnackBar(content: Text(AuthService.friendlyError(e))),
     );

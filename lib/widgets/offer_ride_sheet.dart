@@ -69,6 +69,12 @@ class _OfferRideFormState extends State<_OfferRideForm> {
   late final _fareCtrl = TextEditingController(text: '100');
   late final _vehicleCtrl = TextEditingController(text: widget.driver.vehicle);
   bool _posting = false;
+  String? _error;
+
+  /// Galti sheet ke andar dikhao (SnackBar sheet ke peeche chhup jata hai)
+  void _fail(String m) {
+    if (mounted) setState(() => _error = m);
+  }
 
   @override
   void dispose() {
@@ -85,47 +91,32 @@ class _OfferRideFormState extends State<_OfferRideForm> {
   Future<void> _post() async {
     final messenger = ScaffoldMessenger.of(context);
     if (_from == null || _to == null) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Choose the pickup and drop-off on the map.'),
-        ),
-      );
+      _fail('Choose the pickup and drop-off on the map.');
       return;
     }
     if (PlaceService.km(_from!.point, _to!.point) < 0.3) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Pickup and drop-off are too close. Pick two places.'),
-        ),
-      );
+      _fail('Pickup and drop-off are too close. Pick two places.');
       return;
     }
     final fare = int.tryParse(_fareCtrl.text.trim());
     if (fare == null || fare < 0 || fare > 20000) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Enter the fare per seat in rupees.')),
-      );
+      _fail('Enter the fare per seat in rupees.');
       return;
     }
     if (_departAt.isBefore(DateTime.now().add(const Duration(minutes: 5)))) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('That time has passed. Pick a later time or date.'),
-        ),
-      );
+      _fail('That time has passed. Pick a later time or date.');
       return;
     }
     if (_prefs.contains(RidePrefs.womenOnly) &&
         widget.driver.gender != 'female') {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Only women drivers can post a women-only ride.'),
-        ),
-      );
+      _fail('Only women drivers can post a women-only ride.');
       return;
     }
 
-    setState(() => _posting = true);
+    setState(() {
+      _posting = true;
+      _error = null;
+    });
     try {
       final timeText = _time.format(context);
       final myPhone = await ContactService.myPhone(widget.driver.uid)
@@ -168,9 +159,7 @@ class _OfferRideFormState extends State<_OfferRideForm> {
         ),
       );
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(AuthService.friendlyError(e))),
-      );
+      _fail(AuthService.friendlyError(e));
     } finally {
       if (mounted) setState(() => _posting = false);
     }
@@ -362,6 +351,20 @@ class _OfferRideFormState extends State<_OfferRideForm> {
               ],
             ),
             const SizedBox(height: 22),
+            if (_error != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.dangerSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _error!,
+                  style: const TextStyle(color: AppColors.danger),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             FilledButton(
               onPressed: _posting ? null : _post,
               child: _posting
@@ -472,6 +475,11 @@ class _EditRideFormState extends State<_EditRideForm> {
   late final Set<String> _prefs = {...widget.ride.prefs};
   late final _fare = TextEditingController(text: '${widget.ride.pricePerSeat}');
   bool _saving = false;
+  String? _error;
+
+  void _fail(String m) {
+    if (mounted) setState(() => _error = m);
+  }
 
   /// Jitni seats book ho chuki hain, utni se kam nahi kar sakte
   int get _booked => widget.ride.seatsTotal - widget.ride.seatsLeft;
@@ -489,20 +497,17 @@ class _EditRideFormState extends State<_EditRideForm> {
     final messenger = ScaffoldMessenger.of(context);
     final fare = int.tryParse(_fare.text.trim());
     if (fare == null || fare < 0 || fare > 20000) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Enter the fare per seat.')),
-      );
+      _fail('Enter the fare per seat.');
       return;
     }
     if (_departAt.isBefore(DateTime.now().add(const Duration(minutes: 5)))) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('That time has passed. Pick a later time.'),
-        ),
-      );
+      _fail('That time has passed. Pick a later time.');
       return;
     }
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       await RideService.updateRide(
         widget.ride,
@@ -524,9 +529,7 @@ class _EditRideFormState extends State<_EditRideForm> {
         ),
       );
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(AuthService.friendlyError(e))),
-      );
+      _fail(AuthService.friendlyError(e));
       if (mounted) setState(() => _saving = false);
     }
   }
@@ -646,6 +649,20 @@ class _EditRideFormState extends State<_EditRideForm> {
               ],
             ),
             const SizedBox(height: 20),
+            if (_error != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.dangerSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _error!,
+                  style: const TextStyle(color: AppColors.danger),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             FilledButton(
               onPressed: _saving ? null : _save,
               child: const Text('Save changes'),

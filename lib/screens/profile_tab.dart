@@ -379,61 +379,8 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   /// Ek account se dono kaam: driver ko kabhi ride leni ho to rider mode
-  Future<void> _switchMode() async {
-    final user = widget.user;
-    final toDriver = !user.isDriver;
-    var vehicle = user.vehicle;
-    if (toDriver && vehicle.isEmpty) {
-      final ctrl = TextEditingController();
-      final v = await showDialog<String>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Your vehicle'),
-          content: TextField(
-            controller: ctrl,
-            autofocus: true,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              hintText: 'Honda CG 125, Suzuki Cultus',
-              prefixIcon: Icon(Icons.directions_car_outlined),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, ctrl.text.trim()),
-              child: const Text('Continue'),
-            ),
-          ],
-        ),
-      );
-      ctrl.dispose();
-      if (v == null) return;
-      if (v.length < 2) {
-        _showMessage('Add your vehicle to drive, for example Honda CG 125.');
-        return;
-      }
-      vehicle = v;
-    }
-    setState(() => _working = true);
-    try {
-      final next = await AuthService.switchMode(
-        user,
-        toDriver: toDriver,
-        vehicle: vehicle,
-      );
-      // Naye mode ki notifications (riders "new-rides" topic par)
-      await PushService.start(next);
-      if (!mounted) return;
-      goHome(context, next);
-    } catch (e) {
-      _showMessage(AuthService.friendlyError(e));
-      if (mounted) setState(() => _working = false);
-    }
-  }
+  /// Ek account se dono kaam (Home header ka button bhi yahi chalata hai)
+  Future<void> _switchMode() => switchModeFlow(context, widget.user);
 
   void _push(Widget page) =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => page));
