@@ -379,8 +379,6 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   /// Ek account se dono kaam: driver ko kabhi ride leni ho to rider mode
-  /// Ek account se dono kaam (Home header ka button bhi yahi chalata hai)
-  Future<void> _switchMode() => switchModeFlow(context, widget.user);
 
   void _push(Widget page) =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => page));
@@ -430,320 +428,545 @@ class _ProfileTabState extends State<ProfileTab> {
     await signOutToLogin(context);
   }
 
+  // ------------------------------------------------------------------
+  // Profile = menu (asal apps jaisa). Har hissa apni alag screen mein;
+  // zyada nazuk cheezen (ID, block, delete) Settings ke andar.
+  // ------------------------------------------------------------------
+
+  /// Sub-screens isi state se bante hain; yahan kuch badle to woh bhi
+  /// dobara banein
+  final _rev = ValueNotifier(0);
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _rev.value++;
+  }
+
+  @override
+  void dispose() {
+    _rev.dispose();
+    super.dispose();
+  }
+
+  late String _bike = widget.user.myBike;
+  late String _car = widget.user.myCar;
+
+  void _openPage(String title, List<Widget> Function() body) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: ValueListenableBuilder<int>(
+            valueListenable: _rev,
+            builder: (_, _, _) => ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+              children: body(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _editVehicle(String type) async {
+    final ctrl = TextEditingController(text: type == 'bike' ? _bike : _car);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(type == 'bike' ? 'Your bike' : 'Your car'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: InputDecoration(
+            hintText: type == 'bike'
+                ? 'Honda CG 125, Yamaha YBR'
+                : 'Suzuki Cultus, Toyota Corolla',
+            prefixIcon: Icon(vehicleIcon(type)),
+          ),
+        ),
+        actions: [
+          if ((type == 'bike' ? _bike : _car).isNotEmpty)
+            TextButton(
+              onPressed: () => Navigator.pop(context, ''),
+              style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+              child: const Text('Remove'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, ctrl.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (v == null) return;
+    final bike = type == 'bike' ? v : _bike;
+    final car = type == 'car' ? v : _car;
+    if (widget.user.isDriver && bike.isEmpty && car.isEmpty) {
+      _showMessage('Drivers need at least one bike or car.');
+      return;
+    }
+    try {
+      await AuthService.updateVehicles(widget.user, bike: bike, car: car);
+      setState(() {
+        _bike = bike;
+        _car = car;
+      });
+      _showMessage(v.isEmpty ? 'Removed.' : 'Saved.');
+    } catch (e) {
+      _showMessage(AuthService.friendlyError(e));
+    }
+  }
+
+  // ---------- Sub-screens ----------
+
+  void _openPersonal() => _openPage('Personal info', () {
+    final user = widget.user;
+    return [
+      _Card(
+        children: [
+          _InfoRow(icon: Icons.mail_outline, label: 'Email', value: user.email),
+          _InfoRow(
+            icon: Icons.phone_outlined,
+            label: 'Mobile number',
+            value: _phone == null
+                ? 'Loading…'
+                : _phone!.isEmpty
+                ? 'Add your number'
+                : ContactService.pretty(_phone!),
+            onTap: _phone == null ? null : _editPhone,
+          ),
+          _InfoRow(
+            icon: Icons.wc,
+            label: 'Gender',
+            value: switch (_gender) {
+              'female' => 'Female',
+              'male' => 'Male',
+              _ => 'Not set',
+            },
+            onTap: _changeGender,
+          ),
+          _InfoRow(
+            icon: Icons.school_outlined,
+            label: 'University (optional)',
+            value: _university.isEmpty ? 'Not set' : _university,
+            onTap: _changeUniversity,
+          ),
+        ],
+      ),
+      const SizedBox(height: 16),
+      _VerificationCard(
+        verified: user.isVerified,
+        universityEmail: isUniversityEmail(user.email),
+        working: _working,
+        onResend: _resend,
+        onCheck: _checkVerified,
+      ),
+    ];
+  });
+
+  void _openVehicles() => _openPage('Vehicles', () {
+    final text = Theme.of(context).textTheme;
+    return [
+      Text(
+        'Add the bike and / or car you drive. When you offer a ride you pick which one.',
+        style: text.bodyLarge?.copyWith(color: AppColors.slate),
+      ),
+      const SizedBox(height: 14),
+      _Card(
+        children: [
+          _InfoRow(
+            icon: Icons.two_wheeler,
+            label: 'Bike (1 seat)',
+            value: _bike.isEmpty ? 'Add a bike' : _bike,
+            onTap: () => _editVehicle('bike'),
+          ),
+          _InfoRow(
+            icon: Icons.directions_car,
+            label: 'Car (up to 6 seats)',
+            value: _car.isEmpty ? 'Add a car' : _car,
+            onTap: () => _editVehicle('car'),
+          ),
+        ],
+      ),
+    ];
+  });
+
+  void _openPayments() => _openPage('Payments', () {
+    final text = Theme.of(context).textTheme;
+    return [
+      Text(
+        'Riders pay you directly. Add a wallet so they can send the fare; otherwise they pay in cash.',
+        style: text.bodyLarge?.copyWith(color: AppColors.slate),
+      ),
+      const SizedBox(height: 14),
+      _Card(
+        children: [
+          _InfoRow(
+            icon: Icons.account_balance_wallet_outlined,
+            label: 'Get paid by',
+            value: _payout == null
+                ? 'Loading…'
+                : (_payout!['number'] ?? '').isEmpty
+                ? 'Cash only. Add JazzCash / Easypaisa'
+                : '${PayMethod.label(_payout!['method'] ?? '')} ${_payout!['number']}',
+            onTap: _payout == null ? null : _editPayout,
+          ),
+        ],
+      ),
+    ];
+  });
+
+  void _openSettings() => _openPage('Settings', () {
+    final user = widget.user;
+    final text = Theme.of(context).textTheme;
+    return [
+      Text('Appearance', style: text.titleMedium),
+      const SizedBox(height: 10),
+      ValueListenableBuilder<ThemeMode>(
+        valueListenable: ThemeController.mode,
+        builder: (context, mode, _) => SegmentedButton<ThemeMode>(
+          segments: const [
+            ButtonSegment(
+              value: ThemeMode.light,
+              icon: Icon(Icons.light_mode_outlined),
+              label: Text('Light'),
+            ),
+            ButtonSegment(
+              value: ThemeMode.dark,
+              icon: Icon(Icons.dark_mode_outlined),
+              label: Text('Dark'),
+            ),
+            ButtonSegment(
+              value: ThemeMode.system,
+              icon: Icon(Icons.phone_android),
+              label: Text('Auto'),
+            ),
+          ],
+          selected: {mode},
+          showSelectedIcon: false,
+          onSelectionChanged: (s) => ThemeController.set(s.first),
+        ),
+      ),
+      const SizedBox(height: 24),
+      Text('Privacy & safety', style: text.titleMedium),
+      const SizedBox(height: 10),
+      _Card(
+        children: [
+          StreamBuilder<Verification>(
+            stream: VerificationService.watch(user.uid),
+            builder: (context, snap) {
+              final v = snap.data ?? const Verification();
+              return _InfoRow(
+                icon: Icons.verified_user_outlined,
+                label: 'ID verification',
+                value: user.idVerified || v.isApproved
+                    ? 'Verified by UniPool'
+                    : v.isPending
+                    ? 'Under review'
+                    : v.isRejected
+                    ? 'Not approved. Tap to send again'
+                    : 'Get an "ID verified" badge',
+                onTap: () => _push(VerificationScreen(user: user)),
+              );
+            },
+          ),
+          _InfoRow(
+            icon: Icons.block,
+            label: 'Blocked people',
+            value: BlockService.blocked.isEmpty
+                ? 'Nobody blocked'
+                : '${BlockService.blocked.length} blocked',
+            onTap: _manageBlocked,
+          ),
+          _InfoRow(
+            icon: Icons.privacy_tip_outlined,
+            label: 'Privacy policy',
+            value: 'How UniPool uses your data',
+            onTap: () => _push(const PrivacyPolicyScreen()),
+          ),
+        ],
+      ),
+      if (kDebugMode) ...[
+        const SizedBox(height: 16),
+        TextButton.icon(
+          onPressed: () async {
+            await BackgroundCheck.scheduleTest();
+            _showMessage(
+              'Minimize the app. A test notification arrives in about 20 seconds.',
+            );
+          },
+          icon: const Icon(Icons.bug_report_outlined),
+          label: const Text('Test background notification'),
+        ),
+      ],
+      const SizedBox(height: 28),
+      TextButton(
+        onPressed: () => confirmDeleteAccount(context, user),
+        style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+        child: const Text('Delete account'),
+      ),
+    ];
+  });
+
   @override
   Widget build(BuildContext context) {
     final user = widget.user;
     final text = Theme.of(context).textTheme;
-    final uniEmail = isUniversityEmail(user.email);
+
+    final personalHint = [
+      if ((_phone ?? '').isNotEmpty) ContactService.pretty(_phone!),
+      if (_university.isNotEmpty) _university,
+    ].join(' · ');
+    final vehicleHint = [
+      if (_bike.isNotEmpty) _bike,
+      if (_car.isNotEmpty) _car,
+    ].join(' · ');
 
     return SafeArea(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
         children: [
-          Center(
-            child: GestureDetector(
-              onTap: _photoBusy ? null : _changePhoto,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  UserAvatar(
-                    uid: user.uid,
-                    name: user.name,
-                    radius: 48,
-                    photo: _photo,
-                  ),
-                  if (_photoBusy)
-                    const Positioned.fill(
-                      child: CircularProgressIndicator(
-                        color: AppColors.signal,
-                        strokeWidth: 3,
-                      ),
-                    ),
-                  Positioned(
-                    right: -2,
-                    bottom: -2,
-                    child: Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: AppColors.signal,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.paper, width: 3),
-                      ),
-                      child: Icon(
-                        Icons.photo_camera,
-                        size: 18,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Center(
-            child: TextButton(
-              onPressed: _photoBusy ? null : _changePhoto,
-              child: Text(
-                _photo.isEmpty ? 'Add photo' : 'Change photo',
-                style: GoogleFonts.barlow(
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.pine,
-                ),
-              ),
-            ),
-          ),
-          Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(user.name, style: text.headlineMedium),
-                if (user.isVerified) ...[
-                  const SizedBox(width: 6),
-                  Icon(Icons.verified, color: AppColors.pine),
-                ],
-              ],
-            ),
-          ),
-          Center(
-            child: Text(
-              user.email,
-              style: text.bodyLarge?.copyWith(color: AppColors.slate),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Center(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ReviewsScreen(uid: user.uid, name: user.name),
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+          // Photo, naam, rating
+          Row(
+            children: [
+              GestureDetector(
+                onTap: _photoBusy ? null : _changePhoto,
+                child: Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    RatingBadge(uid: user.uid, size: 15),
-                    const SizedBox(width: 6),
-                    Text(
-                      'See reviews',
-                      style: GoogleFonts.barlow(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.pine,
+                    UserAvatar(
+                      uid: user.uid,
+                      name: user.name,
+                      radius: 38,
+                      photo: _photo,
+                    ),
+                    if (_photoBusy)
+                      const Positioned.fill(
+                        child: CircularProgressIndicator(
+                          color: AppColors.signal,
+                          strokeWidth: 3,
+                        ),
+                      ),
+                    Positioned(
+                      right: -4,
+                      bottom: -4,
+                      child: Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: AppColors.signal,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.paper, width: 3),
+                        ),
+                        child: const Icon(
+                          Icons.photo_camera,
+                          size: 15,
+                          color: Color(0xFF1C2421),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          _VerificationCard(
-            verified: user.isVerified,
-            universityEmail: uniEmail,
-            working: _working,
-            onResend: _resend,
-            onCheck: _checkVerified,
-          ),
-          const SizedBox(height: 16),
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.card,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.line),
-            ),
-            child: Column(
-              children: [
-                _InfoRow(
-                  icon: user.isDriver ? Icons.two_wheeler : Icons.hail_outlined,
-                  label: 'Mode (tap to switch)',
-                  value: user.isDriver
-                      ? 'Driver. Switch to rider to book a seat'
-                      : 'Rider. Switch to driver to offer rides',
-                  onTap: _working ? null : _switchMode,
-                ),
-                const Divider(height: 1, indent: 56),
-                _InfoRow(
-                  icon: Icons.phone_outlined,
-                  label: 'Mobile number',
-                  value: _phone == null
-                      ? 'Loading…'
-                      : _phone!.isEmpty
-                      ? 'Add so riders can call you'
-                      : ContactService.pretty(_phone!),
-                  onTap: _phone == null ? null : _editPhone,
-                ),
-                const Divider(height: 1, indent: 56),
-                _InfoRow(
-                  icon: Icons.school_outlined,
-                  label: 'University (optional)',
-                  value: _university.isEmpty ? 'Not set' : _university,
-                  onTap: _changeUniversity,
-                ),
-                const Divider(height: 1, indent: 56),
-                _InfoRow(
-                  icon: Icons.wc,
-                  label: 'Gender',
-                  value: switch (_gender) {
-                    'female' => 'Female',
-                    'male' => 'Male',
-                    _ => 'Not set',
-                  },
-                  onTap: _changeGender,
-                ),
-                if (user.isDriver) ...[
-                  const Divider(height: 1, indent: 56),
-                  _InfoRow(
-                    icon: Icons.directions_car_outlined,
-                    label: 'Vehicle',
-                    value: user.vehicle.isEmpty ? 'Not added' : user.vehicle,
-                  ),
-                  const Divider(height: 1, indent: 56),
-                  _InfoRow(
-                    icon: Icons.account_balance_wallet_outlined,
-                    label: 'Get paid by',
-                    value: _payout == null
-                        ? 'Loading…'
-                        : (_payout!['number'] ?? '').isEmpty
-                        ? 'Cash only. Add JazzCash / Easypaisa'
-                        : '${PayMethod.label(_payout!['method'] ?? '')} ${_payout!['number']}',
-                    onTap: _payout == null ? null : _editPayout,
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.card,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.line),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.dark_mode_outlined, color: AppColors.pine),
-                    const SizedBox(width: 12),
-                    Text('Appearance', style: text.titleMedium),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                ValueListenableBuilder<ThemeMode>(
-                  valueListenable: ThemeController.mode,
-                  builder: (context, mode, _) => SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<ThemeMode>(
-                      segments: const [
-                        ButtonSegment(
-                          value: ThemeMode.light,
-                          icon: Icon(Icons.light_mode_outlined),
-                          label: Text('Light'),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            user.name,
+                            style: text.headlineMedium,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        ButtonSegment(
-                          value: ThemeMode.dark,
-                          icon: Icon(Icons.dark_mode_outlined),
-                          label: Text('Dark'),
-                        ),
-                        ButtonSegment(
-                          value: ThemeMode.system,
-                          icon: Icon(Icons.phone_android),
-                          label: Text('Auto'),
-                        ),
+                        if (user.isVerified) ...[
+                          const SizedBox(width: 6),
+                          Icon(Icons.verified, color: AppColors.pine, size: 22),
+                        ],
+                        const SizedBox(width: 4),
+                        IdBadge(uid: user.uid),
                       ],
-                      selected: {mode},
-                      showSelectedIcon: false,
-                      onSelectionChanged: (s) => ThemeController.set(s.first),
                     ),
+                    Text(
+                      user.email,
+                      style: text.bodyMedium,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () =>
+                          _push(ReviewsScreen(uid: user.uid, name: user.name)),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            RatingBadge(uid: user.uid, size: 14),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Reviews',
+                              style: GoogleFonts.barlow(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.pine,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 26),
+          _Card(
+            children: [
+              _MenuRow(
+                icon: Icons.person_outline,
+                title: 'Personal info',
+                subtitle: personalHint.isEmpty
+                    ? 'Number, gender, university'
+                    : personalHint,
+                onTap: _openPersonal,
+              ),
+              _MenuRow(
+                icon: Icons.commute,
+                title: 'Vehicles',
+                subtitle: vehicleHint.isEmpty
+                    ? 'Add your bike or car'
+                    : vehicleHint,
+                onTap: _openVehicles,
+              ),
+              if (user.isDriver)
+                _MenuRow(
+                  icon: Icons.account_balance_wallet_outlined,
+                  title: 'Payments',
+                  subtitle:
+                      _payout == null || (_payout!['number'] ?? '').isEmpty
+                      ? 'Cash only'
+                      : '${PayMethod.label(_payout!['method'] ?? '')} ${_payout!['number']}',
+                  onTap: _openPayments,
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _Card(
+            children: [
+              _MenuRow(
+                icon: Icons.settings_outlined,
+                title: 'Settings',
+                subtitle: 'Appearance, privacy & safety',
+                onTap: _openSettings,
+              ),
+              _MenuRow(
+                icon: Icons.help_outline,
+                title: 'Help',
+                subtitle: 'How UniPool works',
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('How UniPool works'),
+                    content: const Text(
+                      'Riders find a ride on Home or Search and book a seat. Drivers switch to Driver at the top of Home and offer a ride. After booking you can chat, share live location, pay and rate each other. To report someone, open the trip and tap Report.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('OK'),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          if (kDebugMode) ...[
-            const SizedBox(height: 16),
-            // Sirf debug build: background notification ka test
-            TextButton.icon(
-              onPressed: () async {
-                await BackgroundCheck.scheduleTest();
-                _showMessage(
-                  'Minimize the app. A test notification arrives in about 20 seconds.',
-                );
-              },
-              icon: const Icon(Icons.bug_report_outlined),
-              label: const Text('Test background notification'),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.card,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.line),
-            ),
-            child: Column(
-              children: [
-                StreamBuilder<Verification>(
-                  stream: VerificationService.watch(user.uid),
-                  builder: (context, snap) {
-                    final v = snap.data ?? const Verification();
-                    return _InfoRow(
-                      icon: Icons.verified_user_outlined,
-                      label: 'ID verification',
-                      value: user.idVerified || v.isApproved
-                          ? 'Verified by UniPool'
-                          : v.isPending
-                          ? 'Under review'
-                          : v.isRejected
-                          ? 'Not approved. Tap to send again'
-                          : 'Get an "ID verified" badge',
-                      onTap: () => _push(VerificationScreen(user: user)),
-                    );
-                  },
-                ),
-                const Divider(height: 1, indent: 56),
-                _InfoRow(
-                  icon: Icons.block,
-                  label: 'Blocked people',
-                  value: BlockService.blocked.isEmpty
-                      ? 'Nobody blocked'
-                      : '${BlockService.blocked.length} blocked. Tap to manage',
-                  onTap: _manageBlocked,
-                ),
-                const Divider(height: 1, indent: 56),
-                _InfoRow(
-                  icon: Icons.privacy_tip_outlined,
-                  label: 'Privacy policy',
-                  value: 'How UniPool uses your data',
-                  onTap: () => _push(const PrivacyPolicyScreen()),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 22),
           OutlinedButton.icon(
             onPressed: _logout,
             icon: const Icon(Icons.logout),
             label: const Text('Log out'),
             style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
           ),
-          const SizedBox(height: 4),
-          TextButton(
-            onPressed: () => confirmDeleteAccount(context, user),
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            child: const Text('Delete account'),
-          ),
         ],
       ),
+    );
+  }
+}
+
+/// Gol kono wala dabba, beech mein lakeerein
+class _Card extends StatelessWidget {
+  final List<Widget> children;
+
+  const _Card({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const Divider(height: 1, indent: 56),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Profile menu ki ek line: icon, naam, chhota sa hint, teer
+class _MenuRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _MenuRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: AppColors.mint,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, color: AppColors.pine, size: 22),
+      ),
+      title: Text(title, style: text.titleMedium),
+      subtitle: Text(
+        subtitle,
+        style: text.bodyMedium,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: Icon(Icons.chevron_right, color: AppColors.slate),
+      onTap: onTap,
     );
   }
 }

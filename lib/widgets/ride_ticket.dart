@@ -373,11 +373,23 @@ class RideTicket extends StatelessWidget {
                             RatingBadge(uid: ride.driverId, size: 12.5),
                           ],
                         ),
-                        Text(
-                          ride.vehicle,
-                          style: text.bodyMedium,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        Row(
+                          children: [
+                            Icon(
+                              vehicleIcon(ride.vehicleType),
+                              size: 15,
+                              color: AppColors.slate,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                ride.vehicle,
+                                style: text.bodyMedium,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

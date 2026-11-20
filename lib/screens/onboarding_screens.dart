@@ -7,6 +7,7 @@ import '../services/auth_service.dart';
 import '../services/contact_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
+import '../widgets/bits.dart';
 import 'account_screens.dart';
 import 'auth_screen.dart';
 import 'main_shell.dart';
@@ -206,6 +207,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   final _vehicle = TextEditingController();
   bool _isDriver = false;
   String _gender = '';
+  String _vehicleType = 'bike';
   bool _busy = false;
 
   @override
@@ -225,6 +227,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         name: _name.text.trim(),
         phone: ContactService.normalize(_phone.text)!,
         vehicle: _isDriver ? _vehicle.text.trim() : '',
+        vehicleType: _vehicleType,
         gender: _gender,
       );
       if (!mounted) return;
@@ -300,16 +303,25 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
               ),
               if (_isDriver) ...[
                 const SizedBox(height: 14),
+                VehicleTypePicker(
+                  value: _vehicleType,
+                  onChanged: (t) => setState(() => _vehicleType = t),
+                ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _vehicle,
                   textCapitalization: TextCapitalization.words,
                   validator: (v) => (v ?? '').trim().length < 2
-                      ? 'Add your vehicle, for example Honda CG 125'
+                      ? (_vehicleType == 'bike'
+                            ? 'Add your bike, for example Honda CG 125'
+                            : 'Add your car, for example Suzuki Cultus')
                       : null,
-                  decoration: const InputDecoration(
-                    labelText: 'Vehicle',
-                    hintText: 'Honda CG 125, Suzuki Cultus',
-                    prefixIcon: Icon(Icons.directions_car_outlined),
+                  decoration: InputDecoration(
+                    labelText: _vehicleType == 'bike' ? 'Bike' : 'Car',
+                    hintText: _vehicleType == 'bike'
+                        ? 'Honda CG 125, Yamaha YBR'
+                        : 'Suzuki Cultus, Toyota Corolla',
+                    prefixIcon: Icon(vehicleIcon(_vehicleType)),
                   ),
                 ),
               ],

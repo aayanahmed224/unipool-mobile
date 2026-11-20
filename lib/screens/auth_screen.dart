@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/auth_service.dart';
 import '../services/contact_service.dart';
 import '../theme.dart';
+import '../widgets/bits.dart';
 import '../widgets/uni_logo.dart';
 import 'onboarding_screens.dart';
 
@@ -23,6 +24,7 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _googleLoading = false;
   bool _hidePassword = true;
   String _gender = '';
+  String _vehicleType = 'bike';
 
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
@@ -61,7 +63,7 @@ class _AuthScreenState extends State<AuthScreen> {
         if (_isDriver != user.isDriver) {
           if (_isDriver && user.vehicle.isEmpty) {
             _showMessage(
-              'Logged in as a rider. To drive, add your vehicle in Profile > Switch to driver mode.',
+              'Logged in as a rider. Tap Driver at the top of Home to add your bike or car.',
             );
           } else {
             user = await AuthService.switchMode(user, toDriver: _isDriver);
@@ -77,6 +79,7 @@ class _AuthScreenState extends State<AuthScreen> {
           isDriver: _isDriver,
           phone: ContactService.normalize(_phoneController.text)!,
           vehicle: _isDriver ? _vehicleController.text.trim() : '',
+          vehicleType: _vehicleType,
           gender: _gender,
         );
         if (!mounted) return;
@@ -336,16 +339,25 @@ class _AuthScreenState extends State<AuthScreen> {
                       ],
                       if (!_isLogin && _isDriver) ...[
                         const SizedBox(height: 14),
+                        VehicleTypePicker(
+                          value: _vehicleType,
+                          onChanged: (t) => setState(() => _vehicleType = t),
+                        ),
+                        const SizedBox(height: 12),
                         TextFormField(
                           controller: _vehicleController,
                           textCapitalization: TextCapitalization.words,
                           validator: (v) => (v ?? '').trim().length < 2
-                              ? 'Add your vehicle, for example Honda CG 125'
+                              ? (_vehicleType == 'bike'
+                                    ? 'Add your bike, for example Honda CG 125'
+                                    : 'Add your car, for example Suzuki Cultus')
                               : null,
-                          decoration: const InputDecoration(
-                            labelText: 'Vehicle',
-                            hintText: 'Honda CG 125, Suzuki Cultus',
-                            prefixIcon: Icon(Icons.directions_car_outlined),
+                          decoration: InputDecoration(
+                            labelText: _vehicleType == 'bike' ? 'Bike' : 'Car',
+                            hintText: _vehicleType == 'bike'
+                                ? 'Honda CG 125, Yamaha YBR'
+                                : 'Suzuki Cultus, Toyota Corolla',
+                            prefixIcon: Icon(vehicleIcon(_vehicleType)),
                           ),
                         ),
                       ],

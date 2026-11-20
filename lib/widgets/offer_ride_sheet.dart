@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -67,7 +69,22 @@ class _OfferRideFormState extends State<_OfferRideForm> {
   }
 
   late final _fareCtrl = TextEditingController(text: '100');
-  late final _vehicleCtrl = TextEditingController(text: widget.driver.vehicle);
+
+  /// Bike par 1 seat, car par 6 tak
+  late String _type = widget.driver.myBike.isNotEmpty ? 'bike' : 'car';
+  late final _vehicleCtrl = TextEditingController(
+    text: _type == 'bike' ? widget.driver.myBike : widget.driver.myCar,
+  );
+
+  int get _maxSeats => _type == 'bike' ? 1 : 6;
+
+  void _setType(String t) => setState(() {
+    _type = t;
+    _vehicleCtrl.text = t == 'bike'
+        ? widget.driver.myBike
+        : widget.driver.myCar;
+    if (_seats > _maxSeats) _seats = _maxSeats;
+  });
   bool _posting = false;
   String? _error;
 
@@ -96,6 +113,15 @@ class _OfferRideFormState extends State<_OfferRideForm> {
     }
     if (PlaceService.km(_from!.point, _to!.point) < 0.3) {
       _fail('Pickup and drop-off are too close. Pick two places.');
+      return;
+    }
+    final vehicleName = _vehicleCtrl.text.trim();
+    if (vehicleName.length < 2) {
+      _fail(
+        _type == 'bike'
+            ? 'Add your bike, for example Honda CG 125.'
+            : 'Add your car, for example Suzuki Cultus.',
+      );
       return;
     }
     final fare = int.tryParse(_fareCtrl.text.trim());
@@ -145,6 +171,17 @@ class _OfferRideFormState extends State<_OfferRideForm> {
             seatsLeft: _seats,
             pricePerSeat: fare,
           ),
+        );
+      }
+      // Profile mein bhi yaad rakho (agli dafa khud bhar jaye)
+      final d = widget.driver;
+      if ((_type == 'bike' ? d.myBike : d.myCar) != vehicleName) {
+        unawaited(
+          AuthService.updateVehicles(
+            d,
+            bike: _type == 'bike' ? vehicleName : d.myBike,
+            car: _type == 'car' ? vehicleName : d.myCar,
+          ).then((_) {}, onError: (_) {}),
         );
       }
       if (!mounted) return;
@@ -265,6 +302,20 @@ class _OfferRideFormState extends State<_OfferRideForm> {
               ],
             ),
             const SizedBox(height: 12),
+            VehicleTypePicker(value: _type, onChanged: _setType),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _vehicleCtrl,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                labelText: _type == 'bike' ? 'Your bike' : 'Your car',
+                hintText: _type == 'bike'
+                    ? 'Honda CG 125, Yamaha YBR'
+                    : 'Suzuki Cultus, Toyota Corolla',
+                prefixIcon: Icon(vehicleIcon(_type)),
+              ),
+            ),
+            const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               decoration: BoxDecoration(
@@ -293,21 +344,12 @@ class _OfferRideFormState extends State<_OfferRideForm> {
                   ),
                   IconButton(
                     tooltip: 'One seat more',
-                    onPressed: _seats < 6
+                    onPressed: _seats < _maxSeats
                         ? () => setState(() => _seats++)
                         : null,
                     icon: const Icon(Icons.add_circle_outline),
                   ),
                 ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _vehicleCtrl,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Vehicle',
-                prefixIcon: Icon(Icons.directions_car_outlined),
               ),
             ),
             if (_from != null && _to != null) ...[

@@ -32,6 +32,7 @@ class _SearchTabState extends State<SearchTab> {
   Place? _to;
   double _radiusKm = 5;
   DateTime? _day; // null = koi bhi din
+  String? _vtype; // null = bike ya car, 'bike', 'car'
 
   bool _sameDay(DateTime? a, DateTime b) =>
       a != null && a.year == b.year && a.month == b.month && a.day == b.day;
@@ -103,6 +104,7 @@ class _SearchTabState extends State<SearchTab> {
               continue;
             }
             if (_day != null && !_sameDay(r.departAt, _day!)) continue;
+            if (_vtype != null && r.vehicleType != _vtype) continue;
             final d = _distances(r);
             if (d != null) matched.add((r, d));
           }
@@ -214,6 +216,25 @@ class _SearchTabState extends State<SearchTab> {
                           ),
                           onPressed: _pickDay,
                         ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text('Vehicle', style: text.bodyMedium),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final (v, label, icon) in const [
+                          (null, 'Any', Icons.commute),
+                          ('bike', 'Bike', Icons.two_wheeler),
+                          ('car', 'Car', Icons.directions_car),
+                        ])
+                          ChoiceChip(
+                            avatar: Icon(icon, size: 18),
+                            label: Text(label),
+                            selected: _vtype == v,
+                            onSelected: (_) => setState(() => _vtype = v),
+                          ),
                       ],
                     ),
                     if (_from != null || _to != null) ...[

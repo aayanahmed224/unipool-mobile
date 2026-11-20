@@ -70,6 +70,7 @@ class AuthService {
     required bool isDriver,
     required String phone,
     String vehicle = '',
+    String vehicleType = 'bike',
     String gender = '',
   }) async {
     final cred = await _auth.createUserWithEmailAndPassword(
@@ -93,6 +94,8 @@ class AuthService {
       email: email,
       isDriver: isDriver,
       vehicle: vehicle,
+      bike: vehicleType == 'bike' ? vehicle : '',
+      car: vehicleType == 'car' ? vehicle : '',
       gender: gender,
       isVerified: false, // Email verify hone ke baad true hoga
     );
@@ -154,6 +157,7 @@ class AuthService {
     required bool isDriver,
     required String phone,
     String vehicle = '',
+    String vehicleType = 'bike',
     String gender = '',
     String? name,
   }) async {
@@ -167,6 +171,8 @@ class AuthService {
       email: user.email ?? '',
       isDriver: isDriver,
       vehicle: vehicle,
+      bike: vehicleType == 'bike' ? vehicle : '',
+      car: vehicleType == 'car' ? vehicle : '',
       gender: gender,
     );
     await _users.doc(user.uid).set(appUser.toMap());
@@ -248,13 +254,42 @@ class AuthService {
     AppUser user, {
     required bool toDriver,
     String vehicle = '',
+    String vehicleType = 'bike',
   }) async {
-    final v = vehicle.trim().isNotEmpty ? vehicle.trim() : user.vehicle;
+    final v = vehicle.trim();
+    if (toDriver && v.isNotEmpty) {
+      await _users.doc(user.uid).update({
+        'isDriver': true,
+        'vehicle': v,
+        vehicleType: v,
+      });
+      return user.copyWith(
+        isDriver: true,
+        vehicle: v,
+        bike: vehicleType == 'bike' ? v : null,
+        car: vehicleType == 'car' ? v : null,
+      );
+    }
+    await _users.doc(user.uid).update({'isDriver': toDriver});
+    return user.copyWith(isDriver: toDriver);
+  }
+
+  /// Profile > Vehicles: bike aur car alag ('' = nahi)
+  static Future<AppUser> updateVehicles(
+    AppUser user, {
+    required String bike,
+    required String car,
+  }) async {
     await _users.doc(user.uid).update({
-      'isDriver': toDriver,
-      if (toDriver) 'vehicle': v,
+      'bike': bike.trim(),
+      'car': car.trim(),
+      'vehicle': bike.trim().isNotEmpty ? bike.trim() : car.trim(),
     });
-    return user.copyWith(isDriver: toDriver, vehicle: v);
+    return user.copyWith(
+      bike: bike.trim(),
+      car: car.trim(),
+      vehicle: bike.trim().isNotEmpty ? bike.trim() : car.trim(),
+    );
   }
 
   static Future<void> updateGender(String uid, String gender) =>

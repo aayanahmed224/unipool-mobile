@@ -10,13 +10,42 @@ bool isUniversityEmail(String email) {
   return e.endsWith('.edu.pk') || e.endsWith('.edu');
 }
 
+/// 'bike' ya 'car'. Purane data mein sirf naam tha: naam se andaza.
+String vehicleTypeOf(String name) {
+  final n = name.toLowerCase();
+  const bikeWords = [
+    'bike',
+    'motorbike',
+    'motorcycle',
+    'cg',
+    'cd 70',
+    'cd70',
+    '125',
+    '70cc',
+    'yamaha',
+    'ybr',
+    'suzuki gs',
+    'gs 150',
+    'gd 110',
+    'road prince',
+    'united',
+    'unique',
+    'super power',
+    'scooter',
+    'vespa',
+  ];
+  return bikeWords.any(n.contains) ? 'bike' : 'car';
+}
+
 /// Firestore collection: users/{uid}
 class AppUser {
   final String uid;
   final String name;
   final String email;
   final bool isDriver;
-  final String vehicle; // Sirf driver ke liye (e.g. Honda CG 125)
+  final String vehicle; // Aakhri istemal hui gaari (purana field)
+  final String bike; // e.g. Honda CG 125 ('' = nahi)
+  final String car; // e.g. Suzuki Cultus ('' = nahi)
   final bool isVerified;
   final String photo; // Profile photo: chhoti JPEG, base64 mein ('' = koi nahi)
   final String university; // Optional ('' = nahi chuni)
@@ -35,6 +64,8 @@ class AppUser {
     required this.email,
     required this.isDriver,
     this.vehicle = '',
+    this.bike = '',
+    this.car = '',
     this.isVerified = false,
     this.photo = '',
     this.university = '',
@@ -46,6 +77,15 @@ class AppUser {
 
   bool get isSuspended => status == 'suspended';
 
+  /// Bike / car, purane 'vehicle' field ko bhi samjhe
+  String get myBike => bike.isNotEmpty
+      ? bike
+      : (vehicleTypeOf(vehicle) == 'bike' ? vehicle : '');
+  String get myCar => car.isNotEmpty
+      ? car
+      : (vehicle.isNotEmpty && vehicleTypeOf(vehicle) == 'car' ? vehicle : '');
+  bool get hasVehicle => myBike.isNotEmpty || myCar.isNotEmpty;
+
   String get firstName => name.trim().split(' ').first;
 
   /// Purane UI ke liye label, e.g. "Driver • Honda CG 125"
@@ -56,6 +96,8 @@ class AppUser {
     'email': email,
     'isDriver': isDriver,
     'vehicle': vehicle,
+    'bike': bike,
+    'car': car,
     'isVerified': isVerified,
     'university': university,
     'gender': gender,
@@ -67,6 +109,8 @@ class AppUser {
     email: data['email'] as String? ?? '',
     isDriver: data['isDriver'] as bool? ?? false,
     vehicle: data['vehicle'] as String? ?? '',
+    bike: data['bike'] as String? ?? '',
+    car: data['car'] as String? ?? '',
     isVerified: data['isVerified'] as bool? ?? false,
     photo: data['photo'] as String? ?? '',
     university: data['university'] as String? ?? '',
@@ -83,12 +127,16 @@ class AppUser {
     String? gender,
     bool? isDriver,
     String? vehicle,
+    String? bike,
+    String? car,
   }) => AppUser(
     uid: uid,
     name: name,
     email: email,
     isDriver: isDriver ?? this.isDriver,
     vehicle: vehicle ?? this.vehicle,
+    bike: bike ?? this.bike,
+    car: car ?? this.car,
     isVerified: isVerified ?? this.isVerified,
     photo: photo ?? this.photo,
     university: university ?? this.university,
@@ -132,6 +180,7 @@ class RidePool {
   final String route; // "<from> to <to>" (purane rides ke liye bhi)
   final String time;
   final String vehicle;
+  final String vehicleType; // 'bike' / 'car'
   final int seatsLeft;
   final int seatsTotal;
   final int pricePerSeat;
@@ -157,6 +206,7 @@ class RidePool {
     required this.to,
     required this.time,
     required this.vehicle,
+    String? vehicleType,
     required this.seatsLeft,
     int? seatsTotal,
     required this.pricePerSeat,
@@ -169,6 +219,7 @@ class RidePool {
     this.toPoint,
     String? route,
   }) : route = route ?? '$from to $to',
+       vehicleType = vehicleType ?? vehicleTypeOf(vehicle),
        seatsTotal = seatsTotal ?? seatsLeft;
 
   bool get isCancelled => status == 'cancelled';
@@ -195,6 +246,7 @@ class RidePool {
     'route': route,
     'time': time,
     'vehicle': vehicle,
+    'vehicleType': vehicleType,
     'seatsLeft': seatsLeft,
     'seatsTotal': seatsTotal,
     'pricePerSeat': pricePerSeat,
@@ -223,6 +275,7 @@ class RidePool {
       route: route,
       time: data['time'] as String? ?? '',
       vehicle: data['vehicle'] as String? ?? '',
+      vehicleType: data['vehicleType'] as String?,
       seatsLeft: seatsLeft,
       seatsTotal: (data['seatsTotal'] as num?)?.toInt() ?? seatsLeft,
       pricePerSeat: (data['pricePerSeat'] as num?)?.toInt() ?? 0,

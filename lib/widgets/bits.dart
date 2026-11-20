@@ -252,3 +252,70 @@ Future<String?> askCancelReason(
     ),
   );
 }
+
+/// Bike ya Car: do bare dabbe (jo chuna, hara)
+class VehicleTypePicker extends StatelessWidget {
+  final String value; // 'bike' / 'car'
+  final ValueChanged<String> onChanged;
+
+  const VehicleTypePicker({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tile(String type, IconData icon, String label, String hint) {
+      final on = value == type;
+      return Expanded(
+        child: Material(
+          color: on ? AppColors.mint : AppColors.card,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => onChanged(type),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: on ? AppColors.pine : AppColors.line,
+                  width: on ? 2 : 1,
+                ),
+              ),
+              child: Column(
+                children: [
+                  Icon(
+                    icon,
+                    size: 30,
+                    color: on ? AppColors.pine : AppColors.slate,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(label, style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    hint,
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(fontSize: 12.5),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        tile('bike', Icons.two_wheeler, 'Bike', '1 seat'),
+        const SizedBox(width: 10),
+        tile('car', Icons.directions_car, 'Car', 'Up to 6 seats'),
+      ],
+    );
+  }
+}
+
+IconData vehicleIcon(String type) =>
+    type == 'bike' ? Icons.two_wheeler : Icons.directions_car;

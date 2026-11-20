@@ -9,6 +9,7 @@ import '../services/auth_service.dart';
 import '../services/push_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
+import '../widgets/bits.dart';
 import 'onboarding_screens.dart';
 
 // ======================================================================
@@ -628,55 +629,67 @@ Future<void> confirmDeleteAccount(BuildContext context, AppUser user) async {
 Future<void> switchModeFlow(BuildContext context, AppUser user) async {
   final toDriver = !user.isDriver;
   final messenger = ScaffoldMessenger.of(context);
-  var vehicle = user.vehicle;
+  var vehicle = '';
+  var vehicleType = 'bike';
 
-  if (toDriver && vehicle.isEmpty) {
+  if (toDriver && !user.hasVehicle) {
     final ctrl = TextEditingController();
-    final v = await showDialog<String>(
+    final v = await showDialog<(String, String)>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Start driving'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Which vehicle will you drive? Riders see it on your rides.',
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: ctrl,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                hintText: 'Honda CG 125, Suzuki Cultus',
-                prefixIcon: Icon(Icons.directions_car_outlined),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: const Text('Start driving'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('What will you drive? Riders see it on your rides.'),
+              const SizedBox(height: 12),
+              VehicleTypePicker(
+                value: vehicleType,
+                onChanged: (t) => setDialog(() => vehicleType = t),
               ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(
+                  labelText: vehicleType == 'bike' ? 'Bike' : 'Car',
+                  hintText: vehicleType == 'bike'
+                      ? 'Honda CG 125, Yamaha YBR'
+                      : 'Suzuki Cultus, Toyota Corolla',
+                  prefixIcon: Icon(vehicleIcon(vehicleType)),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(context, (ctrl.text.trim(), vehicleType)),
+              child: const Text('Continue'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, ctrl.text.trim()),
-            child: const Text('Continue'),
-          ),
-        ],
       ),
     );
     ctrl.dispose();
     if (v == null) return;
-    if (v.length < 2) {
+    if (v.$1.length < 2) {
       messenger.showSnackBar(
         const SnackBar(
-          content: Text('Add your vehicle to drive, for example Honda CG 125.'),
+          content: Text(
+            'Add your bike or car to drive, for example Honda CG 125.',
+          ),
         ),
       );
       return;
     }
-    vehicle = v;
+    vehicle = v.$1;
+    vehicleType = v.$2;
   }
   if (!context.mounted) return;
 
