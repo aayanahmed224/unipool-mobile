@@ -52,3 +52,5 @@ test_accounts.md
 
 # Kotlin compiler sessions
 android/.kotlin/
+
+*.apk
