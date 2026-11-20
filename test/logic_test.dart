@@ -243,4 +243,38 @@ void main() {
       expect(booking().refundNo, 'RF-R1P1');
     });
   });
+
+  group('Bike and car', () {
+    test('vehicle type guessed from old names', () {
+      expect(vehicleTypeOf('HONDA CG 125'), 'bike');
+      expect(vehicleTypeOf('Yamaha YBR'), 'bike');
+      expect(vehicleTypeOf('Suzuki Cultus'), 'car');
+      expect(vehicleTypeOf('Toyota Corolla'), 'car');
+    });
+
+    test('ride keeps the chosen type', () {
+      final r = RidePool(
+        driverId: 'd',
+        driverName: 'A',
+        from: 'x',
+        to: 'y',
+        time: '8:00 AM',
+        vehicle: 'Something',
+        vehicleType: 'bike',
+        seatsLeft: 1,
+        pricePerSeat: 50,
+      );
+      expect(r.vehicleType, 'bike');
+      expect(ride().vehicleType, 'bike'); // "Honda CG 125"
+    });
+
+    test('profile bike / car from the old vehicle field', () {
+      final u = AppUser(uid: 'u', name: 'A', email: 'a@b.com', isDriver: true, vehicle: 'Honda CG 125');
+      expect(u.myBike, 'Honda CG 125');
+      expect(u.myCar, '');
+      final c = AppUser(uid: 'u', name: 'A', email: 'a@b.com', isDriver: true, car: 'Suzuki Cultus');
+      expect(c.myCar, 'Suzuki Cultus');
+      expect(c.hasVehicle, isTrue);
+    });
+  });
 }

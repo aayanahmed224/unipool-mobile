@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
@@ -37,10 +40,26 @@ class _ProfileTabState extends State<ProfileTab> {
   String? _phone; // null = abhi load ho raha hai
   late String _gender = widget.user.gender;
   Map<String, String>? _payout;
+  StreamSubscription? _vehSub;
 
   @override
   void initState() {
     super.initState();
+    // Ride post karte waqt nayi bike / car save hui ho to yahan bhi dikhe
+    _vehSub = FirebaseFirestore.instance
+        .collection('users')
+        .doc(widget.user.uid)
+        .snapshots()
+        .listen((d) {
+          final u = AppUser.fromMap(d.id, d.data() ?? {});
+          if (!mounted) return;
+          if (u.myBike != _bike || u.myCar != _car) {
+            setState(() {
+              _bike = u.myBike;
+              _car = u.myCar;
+            });
+          }
+        }, onError: (_) {});
     if (widget.user.isDriver) {
       ContactService.myPayout(widget.user.uid)
           .then((p) {
