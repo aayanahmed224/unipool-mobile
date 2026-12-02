@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unipool/services/auth_service.dart';
 import 'package:unipool/services/contact_service.dart';
+import 'package:unipool/services/vehicle_service.dart';
 import 'package:unipool/user_data.dart';
 import 'package:unipool/widgets/booking_card.dart';
 import 'package:unipool/widgets/offer_ride_sheet.dart';
@@ -275,6 +276,20 @@ void main() {
       final c = AppUser(uid: 'u', name: 'A', email: 'a@b.com', isDriver: true, car: 'Suzuki Cultus');
       expect(c.myCar, 'Suzuki Cultus');
       expect(c.hasVehicle, isTrue);
+    });
+  });
+
+  group('Vehicle number plate', () {
+    test('normalises common ways of writing it', () {
+      expect(VehicleService.normalizePlate('lea 1234'), 'LEA-1234');
+      expect(VehicleService.normalizePlate('LEA-1234'), 'LEA-1234');
+      expect(VehicleService.normalizePlate(' abc123 '), 'ABC-123');
+    });
+    test('rejects things that are not plates', () {
+      expect(VehicleService.normalizePlate(''), isNull);
+      expect(VehicleService.normalizePlate('Dala'), isNull);
+      expect(VehicleService.normalizePlate('12345'), isNull);
+      expect(VehicleService.normalizePlate('ABCDE-1'), isNull);
     });
   });
 }

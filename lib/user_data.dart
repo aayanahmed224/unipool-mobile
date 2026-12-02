@@ -181,6 +181,7 @@ class RidePool {
   final String time;
   final String vehicle;
   final String vehicleType; // 'bike' / 'car'
+  final String vehiclePlate; // tasdeeq shuda number plate ('' purani rides)
   final int seatsLeft;
   final int seatsTotal;
   final int pricePerSeat;
@@ -207,6 +208,7 @@ class RidePool {
     required this.time,
     required this.vehicle,
     String? vehicleType,
+    this.vehiclePlate = '',
     required this.seatsLeft,
     int? seatsTotal,
     required this.pricePerSeat,
@@ -247,6 +249,7 @@ class RidePool {
     'time': time,
     'vehicle': vehicle,
     'vehicleType': vehicleType,
+    if (vehiclePlate.isNotEmpty) 'vehiclePlate': vehiclePlate,
     'seatsLeft': seatsLeft,
     'seatsTotal': seatsTotal,
     'pricePerSeat': pricePerSeat,
@@ -276,6 +279,7 @@ class RidePool {
       time: data['time'] as String? ?? '',
       vehicle: data['vehicle'] as String? ?? '',
       vehicleType: data['vehicleType'] as String?,
+      vehiclePlate: data['vehiclePlate'] as String? ?? '',
       seatsLeft: seatsLeft,
       seatsTotal: (data['seatsTotal'] as num?)?.toInt() ?? seatsLeft,
       pricePerSeat: (data['pricePerSeat'] as num?)?.toInt() ?? 0,

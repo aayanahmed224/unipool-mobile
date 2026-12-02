@@ -11,6 +11,8 @@ import '../theme.dart';
 import '../user_data.dart';
 import 'bits.dart';
 import 'place_field.dart';
+import '../screens/vehicle_screens.dart';
+import '../services/vehicle_service.dart';
 
 Future<void> showOfferRideSheet(BuildContext context, AppUser driver) {
   return showModalBottomSheet<void>(
@@ -70,21 +72,42 @@ class _OfferRideFormState extends State<_OfferRideForm> {
 
   late final _fareCtrl = TextEditingController(text: '100');
 
-  /// Bike par 1 seat, car par 6 tak
-  late String _type = widget.driver.myBike.isNotEmpty ? 'bike' : 'car';
-  late final _vehicleCtrl = TextEditingController(
-    text: _type == 'bike' ? widget.driver.myBike : widget.driver.myCar,
-  );
+  /// Driver ki gaariyan (sirf "approved" se ride post hoti hai).
+  /// Bike par 1 seat, car par 6 tak.
+  Map<String, Vehicle>? _vehicles;
+  StreamSubscription<Map<String, Vehicle>>? _vehSub;
+  String _type = 'bike';
+
+  List<Vehicle> get _approved => [
+    for (final t in const ['bike', 'car'])
+      if (_vehicles?[t]?.isApproved ?? false) _vehicles![t]!,
+  ];
 
   int get _maxSeats => _type == 'bike' ? 1 : 6;
 
   void _setType(String t) => setState(() {
     _type = t;
-    _vehicleCtrl.text = t == 'bike'
-        ? widget.driver.myBike
-        : widget.driver.myCar;
     if (_seats > _maxSeats) _seats = _maxSeats;
   });
+
+  @override
+  void initState() {
+    super.initState();
+    _vehSub = VehicleService.watchMine(widget.driver.uid).listen(
+      (m) {
+        if (!mounted) return;
+        setState(() => _vehicles = m);
+        // Chuni hui gaari approved na ho to pehli approved gaari
+        if (!(m[_type]?.isApproved ?? false) && _approved.isNotEmpty) {
+          _setType(_approved.first.type);
+        }
+      },
+      onError: (_) {
+        if (mounted) setState(() => _vehicles = {});
+      },
+    );
+  }
+
   bool _posting = false;
   String? _error;
 
@@ -96,7 +119,7 @@ class _OfferRideFormState extends State<_OfferRideForm> {
   @override
   void dispose() {
     _fareCtrl.dispose();
-    _vehicleCtrl.dispose();
+    _vehSub?.cancel();
     super.dispose();
   }
 
@@ -115,13 +138,9 @@ class _OfferRideFormState extends State<_OfferRideForm> {
       _fail('Pickup and drop-off are too close. Pick two places.');
       return;
     }
-    final vehicleName = _vehicleCtrl.text.trim();
-    if (vehicleName.length < 2) {
-      _fail(
-        _type == 'bike'
-            ? 'Add your bike, for example Honda CG 125.'
-            : 'Add your car, for example Suzuki Cultus.',
-      );
+    final vehicle = _vehicles?[_type];
+    if (vehicle == null || !vehicle.isApproved) {
+      _fail('Add a verified bike or car first (Profile > Vehicles).');
       return;
     }
     final fare = int.tryParse(_fareCtrl.text.trim());
@@ -165,23 +184,12 @@ class _OfferRideFormState extends State<_OfferRideForm> {
             fromPoint: _from!.point,
             toPoint: _to!.point,
             time: timeText,
-            vehicle: _vehicleCtrl.text.trim().isEmpty
-                ? 'Vehicle'
-                : _vehicleCtrl.text.trim(),
+            vehicle: vehicle.model,
+            vehicleType: vehicle.type,
+            vehiclePlate: vehicle.plate,
             seatsLeft: _seats,
             pricePerSeat: fare,
           ),
-        );
-      }
-      // Profile mein bhi yaad rakho (agli dafa khud bhar jaye)
-      final d = widget.driver;
-      if ((_type == 'bike' ? d.myBike : d.myCar) != vehicleName) {
-        unawaited(
-          AuthService.updateVehicles(
-            d,
-            bike: _type == 'bike' ? vehicleName : d.myBike,
-            car: _type == 'car' ? vehicleName : d.myCar,
-          ).then((_) {}, onError: (_) {}),
         );
       }
       if (!mounted) return;
@@ -302,18 +310,12 @@ class _OfferRideFormState extends State<_OfferRideForm> {
               ],
             ),
             const SizedBox(height: 12),
-            VehicleTypePicker(value: _type, onChanged: _setType),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _vehicleCtrl,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(
-                labelText: _type == 'bike' ? 'Your bike' : 'Your car',
-                hintText: _type == 'bike'
-                    ? 'Honda CG 125, Yamaha YBR'
-                    : 'Suzuki Cultus, Toyota Corolla',
-                prefixIcon: Icon(vehicleIcon(_type)),
-              ),
+            _VehicleChoice(
+              vehicles: _vehicles,
+              approved: _approved,
+              type: _type,
+              onChanged: _setType,
+              driver: widget.driver,
             ),
             const SizedBox(height: 12),
             Container(
@@ -712,6 +714,88 @@ class _EditRideFormState extends State<_EditRideForm> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Ride ke liye gaari chunna: sirf tasdeeq shuda (approved) bike / car.
+class _VehicleChoice extends StatelessWidget {
+  final Map<String, Vehicle>? vehicles;
+  final List<Vehicle> approved;
+  final String type;
+  final ValueChanged<String> onChanged;
+  final AppUser driver;
+
+  const _VehicleChoice({
+    required this.vehicles,
+    required this.approved,
+    required this.type,
+    required this.onChanged,
+    required this.driver,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    if (vehicles == null) {
+      return const Padding(
+        padding: EdgeInsets.all(12),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (approved.isEmpty) {
+      final pending = vehicles!.values.any((v) => v.isPending);
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  pending ? Icons.hourglass_top : Icons.no_crash_outlined,
+                  color: pending ? const Color(0xFFB86E00) : AppColors.slate,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    pending
+                        ? 'Your vehicle is under review. You can post rides once it is verified.'
+                        : 'Add your bike or car with its number plate and registration card. Rides can only use a verified vehicle.',
+                    style: text.bodyLarge,
+                  ),
+                ),
+              ],
+            ),
+            if (!pending) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () => showAddVehicleSheet(context, driver),
+                icon: const Icon(Icons.add),
+                label: const Text('Add vehicle'),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final v in approved)
+          ChoiceChip(
+            avatar: Icon(vehicleIcon(v.type), size: 18),
+            label: Text(v.label),
+            selected: type == v.type,
+            onSelected: (_) => onChanged(v.type),
+          ),
+      ],
     );
   }
 }

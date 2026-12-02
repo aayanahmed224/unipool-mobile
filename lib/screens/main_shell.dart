@@ -16,6 +16,7 @@ import '../widgets/in_app_banner.dart';
 import '../widgets/offer_ride_sheet.dart';
 import 'alerts_tab.dart';
 import 'home_tab.dart';
+import 'onboarding_screens.dart';
 import 'my_rides_tab.dart';
 import 'profile_tab.dart';
 import 'ride_details_screen.dart';
@@ -50,6 +51,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   StreamSubscription<List<Booking>>? _bookingSub;
   StreamSubscription<List<RidePool>>? _rideSub;
   StreamSubscription<Map<String, String>>? _tapSub;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _meSub;
 
   List<Booking> _bookings = const [];
   bool _bookingsLoaded = false;
@@ -73,6 +75,17 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
     BackgroundCheck.markSeenNow();
     BlockService.start(_user.uid);
+    // Admin ne account suspend kiya to foran lock screen
+    _meSub = FirebaseFirestore.instance
+        .collection('users')
+        .doc(_user.uid)
+        .snapshots()
+        .listen((d) {
+          final data = d.data();
+          if (data == null || !mounted) return;
+          final me = AppUser.fromMap(d.id, data);
+          if (me.isSuspended) goHome(context, me);
+        }, onError: (_) {});
     // Notification par tap: sahi screen
     _tapSub = NotificationRouter.taps.listen(_onTap);
     NotificationRouter.listenToPush();
@@ -103,6 +116,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _bookingSub?.cancel();
     _rideSub?.cancel();
     _tapSub?.cancel();
+    _meSub?.cancel();
     _pages.dispose();
     InAppBanner.hide();
     super.dispose();

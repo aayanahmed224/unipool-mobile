@@ -319,3 +319,33 @@ class VehicleTypePicker extends StatelessWidget {
 
 IconData vehicleIcon(String type) =>
     type == 'bike' ? Icons.two_wheeler : Icons.directions_car;
+
+/// Signup par driver ke liye: gaari baad mein tasdeeq ke saath
+class DriverVehicleNote extends StatelessWidget {
+  const DriverVehicleNote({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.mint,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.verified_user_outlined, color: AppColors.pine),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'After sign-up, add your bike or car in Profile > Vehicles with its number plate and registration card. You can offer rides once the UniPool team verifies it.',
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: AppColors.ink),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

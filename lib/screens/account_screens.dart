@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -9,7 +11,6 @@ import '../services/auth_service.dart';
 import '../services/push_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
-import '../widgets/bits.dart';
 import 'onboarding_screens.dart';
 
 // ======================================================================
@@ -286,39 +287,211 @@ class _StatusView extends StatelessWidget {
 // Suspended account
 // ======================================================================
 
-class SuspendedScreen extends StatelessWidget {
+/// Admin ne account suspend kiya: app band. User sirf review request bhej
+/// sakta hai; admin accept kare to account khud khul jata hai.
+class SuspendedScreen extends StatefulWidget {
   final AppUser user;
 
   const SuspendedScreen({super.key, required this.user});
 
   @override
+  State<SuspendedScreen> createState() => _SuspendedScreenState();
+}
+
+class _SuspendedScreenState extends State<SuspendedScreen> {
+  final _msg = TextEditingController();
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _meSub;
+  late AppUser _me = widget.user;
+  bool _busy = false;
+  bool _writeAgain = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    // Admin ne accept kiya (status 'active') to seedha app
+    _meSub = FirebaseFirestore.instance
+        .collection('users')
+        .doc(widget.user.uid)
+        .snapshots()
+        .listen((d) {
+          final data = d.data();
+          if (data == null || !mounted) return;
+          final me = AppUser.fromMap(d.id, data);
+          if (!me.isSuspended) {
+            goHome(context, me);
+          } else {
+            setState(() => _me = me);
+          }
+        }, onError: (_) {});
+  }
+
+  @override
+  void dispose() {
+    _meSub?.cancel();
+    _msg.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final m = _msg.text.trim();
+    if (m.length < 15) {
+      setState(
+        () =>
+            _error = 'Explain in a few lines why the account should be opened.',
+      );
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await AppealService.submit(_me, m);
+      if (!mounted) return;
+      _msg.clear();
+      setState(() {
+        _busy = false;
+        _writeAgain = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = AuthService.friendlyError(e);
+      });
+    }
+  }
+
+  Widget _box(Color bg, Color fg, IconData icon, String title, String body) {
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: fg),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: text.titleMedium?.copyWith(color: fg)),
+                const SizedBox(height: 2),
+                Text(
+                  body,
+                  style: text.bodyMedium?.copyWith(color: AppColors.ink),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _form() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _msg,
+          minLines: 4,
+          maxLines: 7,
+          maxLength: 600,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Request a review',
+            hintText: 'Tell the UniPool team why your account should be opened again.',
+            alignLabelWithHint: true,
+          ),
+        ),
+        if (_error != null) ...[
+          Text(_error!, style: const TextStyle(color: AppColors.danger)),
+          const SizedBox(height: 8),
+        ],
+        FilledButton.icon(
+          onPressed: _busy ? null : _send,
+          icon: const Icon(Icons.send_outlined),
+          label: Text(_busy ? 'Sending...' : 'Send review request'),
+        ),
+      ],
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
             children: [
-              const Icon(Icons.block, size: 64, color: AppColors.danger),
+              const Icon(Icons.lock_outline, size: 64, color: AppColors.danger),
               const SizedBox(height: 18),
               Text(
-                'Account suspended',
+                'Account locked',
                 style: text.headlineMedium,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 10),
               Text(
-                user.statusNote.isEmpty
-                    ? 'The UniPool team has paused this account. Contact support if you think this is a mistake.'
-                    : 'The UniPool team has paused this account: ${user.statusNote}',
+                _me.statusNote.isEmpty
+                    ? 'The UniPool team has suspended this account. You cannot book or offer rides until it is reviewed.'
+                    : 'The UniPool team has suspended this account.\nReason: ${_me.statusNote}',
                 style: text.bodyLarge,
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 28),
-              OutlinedButton(
+              const SizedBox(height: 24),
+              StreamBuilder<Appeal>(
+                stream: AppealService.watch(_me.uid),
+                builder: (context, snap) {
+                  if (snap.hasError) return _form();
+                  if (!snap.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final a = snap.data!;
+                  if (a.isPending) {
+                    return _box(
+                      AppColors.mint,
+                      AppColors.pine,
+                      Icons.hourglass_top,
+                      'Review requested',
+                      'The UniPool team will read your request. The account opens by itself if it is accepted.',
+                    );
+                  }
+                  if (a.isRejected && !_writeAgain) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _box(
+                          AppColors.dangerSoft,
+                          AppColors.danger,
+                          Icons.cancel_outlined,
+                          'Request not accepted',
+                          a.note.isEmpty
+                              ? 'The account stays locked.'
+                              : 'The account stays locked. ${a.note}',
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton(
+                          onPressed: () => setState(() => _writeAgain = true),
+                          child: const Text('Send a new request'),
+                        ),
+                      ],
+                    );
+                  }
+                  return _form();
+                },
+              ),
+              const SizedBox(height: 20),
+              TextButton(
                 onPressed: () => signOutToLogin(context),
                 child: const Text('Log out'),
               ),
@@ -625,72 +798,10 @@ Future<void> confirmDeleteAccount(BuildContext context, AppUser user) async {
 // Rider <-> Driver mode switch (Home header ka button + Profile)
 // ======================================================================
 
-/// Ek hi account se dono kaam. Driver mode pehli dafa: gaari ka naam.
+/// Ek hi account se dono kaam. Gaari baad mein Profile > Vehicles se (tasdeeq ke saath).
 Future<void> switchModeFlow(BuildContext context, AppUser user) async {
   final toDriver = !user.isDriver;
   final messenger = ScaffoldMessenger.of(context);
-  var vehicle = '';
-  var vehicleType = 'bike';
-
-  if (toDriver && !user.hasVehicle) {
-    final ctrl = TextEditingController();
-    final v = await showDialog<(String, String)>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
-          title: const Text('Start driving'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('What will you drive? Riders see it on your rides.'),
-              const SizedBox(height: 12),
-              VehicleTypePicker(
-                value: vehicleType,
-                onChanged: (t) => setDialog(() => vehicleType = t),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ctrl,
-                textCapitalization: TextCapitalization.words,
-                decoration: InputDecoration(
-                  labelText: vehicleType == 'bike' ? 'Bike' : 'Car',
-                  hintText: vehicleType == 'bike'
-                      ? 'Honda CG 125, Yamaha YBR'
-                      : 'Suzuki Cultus, Toyota Corolla',
-                  prefixIcon: Icon(vehicleIcon(vehicleType)),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () =>
-                  Navigator.pop(context, (ctrl.text.trim(), vehicleType)),
-              child: const Text('Continue'),
-            ),
-          ],
-        ),
-      ),
-    );
-    ctrl.dispose();
-    if (v == null) return;
-    if (v.$1.length < 2) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Add your bike or car to drive, for example Honda CG 125.',
-          ),
-        ),
-      );
-      return;
-    }
-    vehicle = v.$1;
-    vehicleType = v.$2;
-  }
   if (!context.mounted) return;
 
   // Chhota sa "badal raha hai" pardah
@@ -728,11 +839,7 @@ Future<void> switchModeFlow(BuildContext context, AppUser user) async {
     ),
   );
   try {
-    final next = await AuthService.switchMode(
-      user,
-      toDriver: toDriver,
-      vehicle: vehicle,
-    );
+    final next = await AuthService.switchMode(user, toDriver: toDriver);
     // Naye mode ki notifications (riders "new-rides" topic par)
     await PushService.start(next);
     if (!context.mounted) return;
@@ -741,7 +848,7 @@ Future<void> switchModeFlow(BuildContext context, AppUser user) async {
       SnackBar(
         content: Text(
           toDriver
-              ? 'Driver mode. Offer a ride from Home.'
+              ? 'Driver mode. Add a verified vehicle in Profile > Vehicles to offer rides.'
               : 'Rider mode. Find and book a seat.',
         ),
       ),

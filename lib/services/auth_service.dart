@@ -274,24 +274,6 @@ class AuthService {
     return user.copyWith(isDriver: toDriver);
   }
 
-  /// Profile > Vehicles: bike aur car alag ('' = nahi)
-  static Future<AppUser> updateVehicles(
-    AppUser user, {
-    required String bike,
-    required String car,
-  }) async {
-    await _users.doc(user.uid).update({
-      'bike': bike.trim(),
-      'car': car.trim(),
-      'vehicle': bike.trim().isNotEmpty ? bike.trim() : car.trim(),
-    });
-    return user.copyWith(
-      bike: bike.trim(),
-      car: car.trim(),
-      vehicle: bike.trim().isNotEmpty ? bike.trim() : car.trim(),
-    );
-  }
-
   static Future<void> updateGender(String uid, String gender) =>
       _users.doc(uid).update({'gender': gender});
 

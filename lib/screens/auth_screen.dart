@@ -24,13 +24,11 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _googleLoading = false;
   bool _hidePassword = true;
   String _gender = '';
-  String _vehicleType = 'bike';
 
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
-  final _vehicleController = TextEditingController();
   final _phoneController = TextEditingController();
 
   @override
@@ -40,7 +38,6 @@ class _AuthScreenState extends State<AuthScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
-    _vehicleController.dispose();
     super.dispose();
   }
 
@@ -61,13 +58,7 @@ class _AuthScreenState extends State<AuthScreen> {
         var user = await AuthService.signIn(email: email, password: password);
         // Ek account dono kaam kar sakta hai: jo upar chuna, usi mode mein
         if (_isDriver != user.isDriver) {
-          if (_isDriver && user.vehicle.isEmpty) {
-            _showMessage(
-              'Logged in as a rider. Tap Driver at the top of Home to add your bike or car.',
-            );
-          } else {
-            user = await AuthService.switchMode(user, toDriver: _isDriver);
-          }
+          user = await AuthService.switchMode(user, toDriver: _isDriver);
         }
         if (!mounted) return;
         goHome(context, user);
@@ -78,8 +69,6 @@ class _AuthScreenState extends State<AuthScreen> {
           password: password,
           isDriver: _isDriver,
           phone: ContactService.normalize(_phoneController.text)!,
-          vehicle: _isDriver ? _vehicleController.text.trim() : '',
-          vehicleType: _vehicleType,
           gender: _gender,
         );
         if (!mounted) return;
@@ -96,9 +85,7 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() => _googleLoading = true);
     try {
       var user = await AuthService.signInWithGoogle();
-      if (user != null &&
-          user.isDriver != _isDriver &&
-          (!_isDriver || user.vehicle.isNotEmpty)) {
+      if (user != null && user.isDriver != _isDriver) {
         user = await AuthService.switchMode(user, toDriver: _isDriver);
       }
       if (!mounted) return;
@@ -339,27 +326,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       ],
                       if (!_isLogin && _isDriver) ...[
                         const SizedBox(height: 14),
-                        VehicleTypePicker(
-                          value: _vehicleType,
-                          onChanged: (t) => setState(() => _vehicleType = t),
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _vehicleController,
-                          textCapitalization: TextCapitalization.words,
-                          validator: (v) => (v ?? '').trim().length < 2
-                              ? (_vehicleType == 'bike'
-                                    ? 'Add your bike, for example Honda CG 125'
-                                    : 'Add your car, for example Suzuki Cultus')
-                              : null,
-                          decoration: InputDecoration(
-                            labelText: _vehicleType == 'bike' ? 'Bike' : 'Car',
-                            hintText: _vehicleType == 'bike'
-                                ? 'Honda CG 125, Yamaha YBR'
-                                : 'Suzuki Cultus, Toyota Corolla',
-                            prefixIcon: Icon(vehicleIcon(_vehicleType)),
-                          ),
-                        ),
+                        const DriverVehicleNote(),
                       ],
                       const SizedBox(height: 24),
                       FilledButton(

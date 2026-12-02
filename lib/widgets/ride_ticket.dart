@@ -383,7 +383,9 @@ class RideTicket extends StatelessWidget {
                             const SizedBox(width: 4),
                             Flexible(
                               child: Text(
-                                ride.vehicle,
+                                ride.vehiclePlate.isEmpty
+                                    ? ride.vehicle
+                                    : '${ride.vehicle} · ${ride.vehiclePlate}',
                                 style: text.bodyMedium,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,

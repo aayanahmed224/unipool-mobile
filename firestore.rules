@@ -46,7 +46,28 @@ service cloud.firestore {
 
     function adminFieldsDefault() {
       return request.resource.data.get('idVerified', false) == false
-        && request.resource.data.get('status', 'active') == 'active';
+        && request.resource.data.get('status', 'active') == 'active'
+        && request.resource.data.get('bike', '') == ''
+        && request.resource.data.get('car', '') == ''
+        && request.resource.data.get('vehicle', '') == '';
+    }
+
+    // Gaari ke naam (bike / car / vehicle) sirf admin approve karke likhta
+    // hai; user khud sirf mita ('') sakta hai
+    function vehicleFieldsOk() {
+      let d = request.resource.data;
+      let o = resource.data;
+      return (d.get('bike', '') == o.get('bike', '') || d.get('bike', '') == '')
+        && (d.get('car', '') == o.get('car', '') || d.get('car', '') == '')
+        && (d.get('vehicle', '') == o.get('vehicle', '') || d.get('vehicle', '') == '');
+    }
+
+    // Admin ki approve ki hui gaari (vehicles/{uid}_{bike|car})
+    function approvedVehicle(type, plate) {
+      let v = /databases/$(database)/documents/vehicles/$(request.auth.uid + '_' + type);
+      return exists(v)
+        && get(v).data.status == 'approved'
+        && get(v).data.plate == plate;
     }
 
     // ---------------- Admin-only ----------------
@@ -88,6 +109,45 @@ service cloud.firestore {
       allow delete: if signedIn() && (request.auth.uid == uid || isAdmin());
     }
 
+    // vehicles/{uid}_{bike|car}: number plate + registration card ki photo.
+    // User sirf 'pending' bhej sakta hai; admin approve / reject karta hai.
+    match /vehicles/{vehicleId} {
+      function vehicleOk() {
+        let d = request.resource.data;
+        return d.uid == request.auth.uid
+          && d.type in ['bike', 'car']
+          && vehicleId == request.auth.uid + '_' + d.type
+          && d.status == 'pending'
+          && d.model is string && d.model.size() >= 3 && d.model.size() <= 40
+          && d.plate is string && d.plate.matches('^[A-Z]{1,4}-[0-9]{1,4}$')
+          && d.cardPhoto is string && d.cardPhoto.size() > 1000
+          && d.cardPhoto.size() < 300000;
+      }
+      allow read: if signedIn()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create, update: if (signedIn() && vehicleOk() && notSuspended())
+        || isAdmin();
+      allow delete: if signedIn()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    // appeals/{uid}: suspend hua user sirf review request bhej sakta hai.
+    // Account sirf admin (users/{uid}.status = 'active') khol sakta hai.
+    match /appeals/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if (signedIn() && request.auth.uid == uid
+          && !notSuspended()
+          && request.resource.data.uid == uid
+          && request.resource.data.status == 'pending'
+          && request.resource.data.message is string
+          && request.resource.data.message.size() >= 15
+          && request.resource.data.message.size() <= 600
+          && (resource == null || resource.data.status != 'pending'
+              || request.resource.data.message != resource.data.message))
+        || isAdmin();
+      allow delete: if isAdmin();
+    }
+
     // ---------------- Users ----------------
 
     match /users/{uid} {
@@ -95,7 +155,8 @@ service cloud.firestore {
       allow create: if signedIn() && request.auth.uid == uid
         && photoOk() && verifiedOk() && adminFieldsDefault();
       allow update: if (signedIn() && request.auth.uid == uid
-          && photoOk() && verifiedOk() && adminFieldsUntouched())
+          && photoOk() && verifiedOk() && adminFieldsUntouched()
+          && vehicleFieldsOk())
         || isAdmin();
       allow delete: if isAdmin();
     }
@@ -163,10 +224,15 @@ service cloud.firestore {
         && request.resource.data.seatsLeft is int
         && request.resource.data.seatsLeft > 0
         && request.resource.data.get('status', 'open') == 'open'
+        && request.resource.data.vehicleType in ['bike', 'car']
+        && approvedVehicle(request.resource.data.vehicleType,
+                           request.resource.data.get('vehiclePlate', ''))
         && notSuspended();
       allow delete: if signedIn() && (resource.data.driverId == request.auth.uid || isAdmin());
       allow update: if signedIn() && (
-        resource.data.driverId == request.auth.uid
+        (resource.data.driverId == request.auth.uid
+          && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['driverId', 'vehicle', 'vehicleType', 'vehiclePlate']))
         || bookingOneSeat()
         || releasingOneSeat()
         || isAdmin()
@@ -224,7 +290,8 @@ service cloud.firestore {
           && request.resource.data.from == request.auth.uid
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 1000;
+          && request.resource.data.text.size() <= 1000
+          && notSuspended();
         // Doosre ka message parh liya: sirf 'read' = true
         allow update: if signedIn() && isParty()
           && resource.data.from != request.auth.uid
@@ -236,7 +303,8 @@ service cloud.firestore {
       // Live location: har banda sirf apni location likhe
       match /live/{uid} {
         allow read: if signedIn() && isParty();
-        allow write: if signedIn() && isParty() && uid == request.auth.uid;
+        allow write: if signedIn() && isParty() && uid == request.auth.uid
+          && notSuspended();
       }
     }
 
@@ -253,6 +321,7 @@ service cloud.firestore {
         && request.resource.data.stars <= 5
         && request.resource.data.comment is string
         && request.resource.data.comment.size() <= 300
+        && notSuspended()
         && (
           (get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.passengerId == request.auth.uid
             && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.driverId == request.resource.data.to)

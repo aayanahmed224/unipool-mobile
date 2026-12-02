@@ -216,6 +216,13 @@ class AccountService {
           .catchError((_) {});
     }
     await db.collection('verifications').doc(uid).delete().catchError((_) {});
+    for (final t in ['bike', 'car']) {
+      await db
+          .collection('vehicles')
+          .doc('${uid}_$t')
+          .delete()
+          .catchError((_) {});
+    }
     // update (set nahi): admin wale fields (status, idVerified) user nahi chhoo sakta
     await db.collection('users').doc(uid).update({
       'name': 'Deleted user',
@@ -231,4 +238,59 @@ class AccountService {
     await FirebaseAuth.instance.currentUser?.delete();
     await AuthService.signOut().catchError((_) {});
   }
+}
+
+// ======================================================================
+// Suspended account: review request (appeal)
+// ======================================================================
+
+/// appeals/{uid}: suspend hua user sirf yeh bhej sakta hai.
+///   {uid, name, email, message, status: pending | accepted | rejected,
+///    note (admin ki wajah), createdAt}
+/// Admin "Accept" kare to users/{uid}.status = 'active' (account khul jata
+/// hai); "Reject" par account band hi rehta hai.
+class Appeal {
+  final String status; // 'none' / 'pending' / 'accepted' / 'rejected'
+  final String message;
+  final String note;
+  final DateTime? createdAt;
+
+  const Appeal({
+    this.status = 'none',
+    this.message = '',
+    this.note = '',
+    this.createdAt,
+  });
+
+  bool get isPending => status == 'pending';
+  bool get isRejected => status == 'rejected';
+}
+
+class AppealService {
+  static final _db = FirebaseFirestore.instance;
+
+  static DocumentReference<Map<String, dynamic>> _doc(String uid) =>
+      _db.collection('appeals').doc(uid);
+
+  static Stream<Appeal> watch(String uid) => _doc(uid).snapshots().map((d) {
+    final m = d.data();
+    if (m == null) return const Appeal();
+    return Appeal(
+      status: m['status'] as String? ?? 'pending',
+      message: m['message'] as String? ?? '',
+      note: m['note'] as String? ?? '',
+      createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
+    );
+  });
+
+  static Future<void> submit(AppUser user, String message) =>
+      _doc(user.uid).set({
+        'uid': user.uid,
+        'name': user.name,
+        'email': user.email,
+        'message': message.trim(),
+        'status': 'pending',
+        'note': '',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
 }

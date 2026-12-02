@@ -22,6 +22,7 @@ import '../services/admin_service.dart';
 import 'account_screens.dart';
 import 'onboarding_screens.dart';
 import 'trip_screens.dart';
+import 'vehicle_screens.dart';
 
 class ProfileTab extends StatefulWidget {
   final AppUser user;
@@ -464,6 +465,7 @@ class _ProfileTabState extends State<ProfileTab> {
 
   @override
   void dispose() {
+    _vehSub?.cancel();
     _rev.dispose();
     super.dispose();
   }
@@ -487,61 +489,6 @@ class _ProfileTabState extends State<ProfileTab> {
         ),
       ),
     );
-  }
-
-  Future<void> _editVehicle(String type) async {
-    final ctrl = TextEditingController(text: type == 'bike' ? _bike : _car);
-    final v = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(type == 'bike' ? 'Your bike' : 'Your car'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          decoration: InputDecoration(
-            hintText: type == 'bike'
-                ? 'Honda CG 125, Yamaha YBR'
-                : 'Suzuki Cultus, Toyota Corolla',
-            prefixIcon: Icon(vehicleIcon(type)),
-          ),
-        ),
-        actions: [
-          if ((type == 'bike' ? _bike : _car).isNotEmpty)
-            TextButton(
-              onPressed: () => Navigator.pop(context, ''),
-              style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-              child: const Text('Remove'),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, ctrl.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    ctrl.dispose();
-    if (v == null) return;
-    final bike = type == 'bike' ? v : _bike;
-    final car = type == 'car' ? v : _car;
-    if (widget.user.isDriver && bike.isEmpty && car.isEmpty) {
-      _showMessage('Drivers need at least one bike or car.');
-      return;
-    }
-    try {
-      await AuthService.updateVehicles(widget.user, bike: bike, car: car);
-      setState(() {
-        _bike = bike;
-        _car = car;
-      });
-      _showMessage(v.isEmpty ? 'Removed.' : 'Saved.');
-    } catch (e) {
-      _showMessage(AuthService.friendlyError(e));
-    }
   }
 
   // ---------- Sub-screens ----------
@@ -591,32 +538,7 @@ class _ProfileTabState extends State<ProfileTab> {
     ];
   });
 
-  void _openVehicles() => _openPage('Vehicles', () {
-    final text = Theme.of(context).textTheme;
-    return [
-      Text(
-        'Add the bike and / or car you drive. When you offer a ride you pick which one.',
-        style: text.bodyLarge?.copyWith(color: AppColors.slate),
-      ),
-      const SizedBox(height: 14),
-      _Card(
-        children: [
-          _InfoRow(
-            icon: Icons.two_wheeler,
-            label: 'Bike (1 seat)',
-            value: _bike.isEmpty ? 'Add a bike' : _bike,
-            onTap: () => _editVehicle('bike'),
-          ),
-          _InfoRow(
-            icon: Icons.directions_car,
-            label: 'Car (up to 6 seats)',
-            value: _car.isEmpty ? 'Add a car' : _car,
-            onTap: () => _editVehicle('car'),
-          ),
-        ],
-      ),
-    ];
-  });
+  void _openVehicles() => _push(VehiclesScreen(user: widget.user));
 
   void _openPayments() => _openPage('Payments', () {
     final text = Theme.of(context).textTheme;
