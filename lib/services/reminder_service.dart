@@ -68,16 +68,24 @@ class ReminderService {
     return out;
   }
 
-  static String _last = '';
+  /// Pichli dafa jo lagaya tha. null = abhi tak phone se mila kar nahi dekha
+  /// (app start / logout), is liye purane reminders bhi saaf karne hain.
+  static String? _last;
+
+  /// Ek waqt mein ek hi sync chale (bookings aur rides dono bulate hain)
+  static Future<void> _queue = Future.value();
 
   /// Phone par lage reminders ko [plan] ke mutabiq karo
   static Future<void> sync({
     required AppUser user,
     required List<Booking> bookings,
     required Map<String, RidePool> rides,
-  }) async {
+  }) {
     final want = plan(user: user, bookings: bookings, rides: rides);
-    debugPrint('UniPool reminders: ${want.length} planned');
+    return _queue = _queue.then((_) => _apply(want));
+  }
+
+  static Future<void> _apply(List<Reminder> want) async {
     final sig = want
         .map((r) => '${r.key}@${r.at.millisecondsSinceEpoch}')
         .join('|');
@@ -87,7 +95,11 @@ class ReminderService {
       final keep = {
         for (final r in want) NotificationService.reminderId(r.key),
       };
-      for (final id in have.difference(keep)) {
+      final stale = have.difference(keep);
+      debugPrint(
+        'UniPool reminders: ${want.length} planned, ${stale.length} removed',
+      );
+      for (final id in stale) {
         await NotificationService.cancel(id);
       }
       for (final r in want) {
@@ -106,13 +118,15 @@ class ReminderService {
   }
 
   /// Logout: is account ke reminders hata do
-  static Future<void> clear() async {
-    _last = '';
-    try {
-      for (final id in await NotificationService.scheduledReminderIds()) {
-        await NotificationService.cancel(id);
-      }
-    } catch (_) {}
+  static Future<void> clear() {
+    return _queue = _queue.then((_) async {
+      _last = null;
+      try {
+        for (final id in await NotificationService.scheduledReminderIds()) {
+          await NotificationService.cancel(id);
+        }
+      } catch (_) {}
+    });
   }
 }
 
