@@ -1,0 +1,8 @@
+# UniPool push + admin login Worker. Deploy: npx wrangler deploy (from this folder)
+name = "unipool-push"
+main = "worker.js"
+compatibility_date = "2024-09-23"
+workers_dev = true
+
+# Dashboard ke variables (PROJECT_ID) aur secrets ko deploy par mat mitao
+keep_vars = true

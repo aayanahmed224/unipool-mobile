@@ -14,9 +14,17 @@
 //   { "type": "payment", "bookingId": "..." }                  -> other person
 //   { "type": "arrived", "bookingId": "..." }                  -> rider
 //
+// Admin panel login by username (the real email never reaches the website):
+// POST /admin-login  { "username": "adminunipool", "password": "..." }
+//   -> { "token": "<Firebase custom token>" }  (only for accounts in admins/)
+// POST /admin-reset  { "username": "adminunipool" }
+//   -> password reset email to the real address; always { "ok": true }
+//
 // Settings (Cloudflare dashboard > Worker > Settings > Variables and Secrets):
 //   PROJECT_ID               plain text, e.g. unipool-f3fa8
 //   FIREBASE_SERVICE_ACCOUNT secret, the whole service-account JSON file
+//   FIREBASE_API_KEY         plain text, the web apiKey (public identifier)
+//   ADMIN_LOGINS             secret, JSON: {"adminunipool": "real@email.com"}
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -30,6 +38,12 @@ export default {
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/') {
       return json({ ok: true, service: 'unipool-push' });
+    }
+    if (request.method === 'POST' && url.pathname === '/admin-login') {
+      return adminLogin(request, env).catch((e) => json({ error: 'Sign-in failed. Try again.' }, 500));
+    }
+    if (request.method === 'POST' && url.pathname === '/admin-reset') {
+      return adminReset(request, env).catch(() => json({ ok: true }));
     }
     if (request.method !== 'POST' || url.pathname !== '/notify') {
       return json({ error: 'not found' }, 404);
@@ -209,6 +223,80 @@ async function fcm(projectId, access, message) {
     body: JSON.stringify({ message }),
   });
   if (!res.ok) throw new Error(`FCM ${res.status}: ${await res.text()}`);
+}
+
+// ---------- Admin panel login (username -> real email stays here) ----------
+
+const WRONG_LOGIN = 'Wrong username or password.';
+
+function adminEmail(env, username) {
+  const map = JSON.parse(env.ADMIN_LOGINS || '{}');
+  const name = String(username || '').trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(map, name) ? map[name] : '';
+}
+
+async function identityToolkit(env, method, body) {
+  const res = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:${method}?key=${env.FIREBASE_API_KEY}`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+  );
+  return { ok: res.ok, data: await res.json().catch(() => ({})) };
+}
+
+async function adminLogin(request, env) {
+  const { username, password } = await request.json().catch(() => ({}));
+  const email = adminEmail(env, username);
+  if (!email || !password) return json({ error: WRONG_LOGIN }, 401);
+
+  // Password Firebase hi check karta hai (hum kahin save nahi karte).
+  // Google access token saath saath le lo taake login jaldi ho.
+  const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
+  const accessP = googleAccessToken(sa);
+  accessP.catch(() => {});
+  const r = await identityToolkit(env, 'signInWithPassword', {
+    email, password, returnSecureToken: false,
+  });
+  if (!r.ok) {
+    const code = String(r.data?.error?.message || '');
+    if (code.startsWith('TOO_MANY_ATTEMPTS')) {
+      return json({ error: 'Too many tries. Please wait a little.' }, 429);
+    }
+    if (code.startsWith('USER_DISABLED')) return json({ error: 'This account is disabled.' }, 403);
+    return json({ error: WRONG_LOGIN }, 401);
+  }
+  const uid = r.data.localId;
+
+  const access = await accessP;
+  const admin = await firestore(env.PROJECT_ID, access).get(`admins/${uid}`);
+  if (!admin) return json({ error: 'This account has no admin access.' }, 403);
+
+  // Firebase custom token: website isi se sign in karti hai
+  const now = Math.floor(Date.now() / 1000);
+  const token = await signJwt(
+    { alg: 'RS256', typ: 'JWT' },
+    {
+      iss: sa.client_email,
+      sub: sa.client_email,
+      aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
+      iat: now,
+      exp: now + 3600,
+      uid,
+      // admins/{uid} abhi check ho chuka: website dobara Firestore se na pooche
+      claims: { admin: true },
+    },
+    sa.private_key,
+  );
+  return json({ token });
+}
+
+async function adminReset(request, env) {
+  const { username } = await request.json().catch(() => ({}));
+  const email = adminEmail(env, username);
+  if (email) {
+    await identityToolkit(env, 'sendOobCode', { requestType: 'PASSWORD_RESET', email });
+  }
+  // Hamesha ok, taake koi username guess na kar sake
+  return json({ ok: true });
 }
 
 // ---------- Firestore REST (service account = admin) ----------
