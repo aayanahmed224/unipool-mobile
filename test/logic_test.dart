@@ -395,6 +395,19 @@ void main() {
       expect(r.length, 1);
       expect(r.first.body, contains('1 rider booked'));
     });
+
+    test('driver gets none when no seat is booked', () {
+      final at = DateTime(2026, 12, 7, 8, 0);
+      expect(
+        ReminderService.plan(
+          user: driver,
+          bookings: [booking(departAt: at, status: 'cancelled')],
+          rides: {'r1': ride(departAt: at)},
+          now: now,
+        ),
+        isEmpty,
+      );
+    });
   });
 
   test('booking knows when the driver has arrived', () {

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../user_data.dart';
 import 'notification_service.dart';
 
@@ -30,13 +32,15 @@ class ReminderService {
         final riders = bookings
             .where((b) => b.rideId == r.id && !b.isCancelled)
             .length;
+        // Koi seat book nahi hui to driver ko yaad dilane ki zaroorat nahi
+        if (riders == 0) continue;
         out.add(
           Reminder(
             key: 'ride_${r.id}',
             at: r.departAt!.subtract(lead),
             title: 'Your ride leaves in 30 minutes',
             body:
-                '${r.from} to ${r.to} at ${r.time}. ${riders == 0 ? 'No seats booked yet.' : '$riders rider${riders == 1 ? '' : 's'} booked. Tap I\'m here when you reach the pickup.'}',
+                '${r.from} to ${r.to} at ${r.time}. $riders rider${riders == 1 ? '' : 's'} booked. Tap I\'m here when you reach the pickup.',
             data: {'type': 'trips'},
           ),
         );
@@ -73,6 +77,7 @@ class ReminderService {
     required Map<String, RidePool> rides,
   }) async {
     final want = plan(user: user, bookings: bookings, rides: rides);
+    debugPrint('UniPool reminders: ${want.length} planned');
     final sig = want
         .map((r) => '${r.key}@${r.at.millisecondsSinceEpoch}')
         .join('|');
@@ -95,7 +100,9 @@ class ReminderService {
         );
       }
       _last = sig;
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('UniPool reminders failed: $e');
+    }
   }
 
   /// Logout: is account ke reminders hata do

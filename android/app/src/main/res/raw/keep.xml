@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Release build ka resource shrinker ise na hataye: notification ka
+     chhota icon sirf naam (string) se istemal hota hai. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_unipool" />

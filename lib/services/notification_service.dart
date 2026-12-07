@@ -78,11 +78,19 @@ class NotificationService {
     Map<String, String> data = const {},
   }) async {
     if (!_ready) return;
+    // Exact alarm ki ijazat ho to theek waqt par, warna Android ka andaaza
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    final exact = await android?.canScheduleExactNotifications() ?? false;
     await _plugin.zonedSchedule(
       id: id,
       scheduledDate: tz.TZDateTime.from(when.toUtc(), tz.UTC),
       notificationDetails: _details(body),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      androidScheduleMode: exact
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle,
       title: title,
       body: body,
       payload: jsonEncode({...data, 'reminder': '1'}),
