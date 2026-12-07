@@ -105,6 +105,41 @@ class _BookingCardState extends State<BookingCard> {
     }
   }
 
+  /// "I'm here" sirf ride ke qareeb (1 ghanta pehle se) dikhe
+  bool get _canArrive {
+    final when = widget.ride?.departAt ?? b.departAt;
+    if (when == null) return true;
+    return DateTime.now().isAfter(when.subtract(const Duration(hours: 1)));
+  }
+
+  Future<void> _arrived() async {
+    final first = b.passengerName.split(' ').first;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('At the pickup point?'),
+        content: Text('$first gets a notification that you have arrived.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Not yet'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("I'm here"),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await RideService.markArrived(b);
+      _msg('$first has been told you are here.');
+    } catch (e) {
+      _msg(AuthService.friendlyError(e));
+    }
+  }
+
   Future<void> _confirmPaid() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -247,6 +282,12 @@ class _BookingCardState extends State<BookingCard> {
             LiveLocationScreen(booking: b, me: widget.user, ride: widget.ride),
           ),
         ),
+        if (_iAmDriver && !b.driverArrived && _canArrive)
+          _Action(
+            icon: Icons.where_to_vote_outlined,
+            label: "I'm here",
+            onTap: _arrived,
+          ),
       ],
       if (state != TripState.cancelled &&
           !_iAmDriver &&
@@ -374,6 +415,29 @@ class _BookingCardState extends State<BookingCard> {
                 : StatusPill(label: payLabel, color: payColor),
             onTap: () => _open(ReviewsScreen(uid: otherUid, name: otherName)),
           ),
+          if (state == TripState.upcoming && b.driverArrived)
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.mint,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.where_to_vote, color: AppColors.pine),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _iAmDriver
+                          ? 'You told ${b.passengerName.split(' ').first} you are at the pickup (${clockText(b.arrivedAt!)}).'
+                          : '${b.driverName.split(' ').first} has arrived at the pickup point (${clockText(b.arrivedAt!)}). Please come out.',
+                      style: text.bodyMedium?.copyWith(color: AppColors.ink),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (cancelNote.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),

@@ -9,6 +9,7 @@ import '../services/admin_service.dart';
 import '../services/background_check.dart';
 import '../services/notification_service.dart';
 import '../services/push_service.dart';
+import '../services/reminder_service.dart';
 import '../services/ride_service.dart';
 import '../theme.dart';
 import '../user_data.dart';
@@ -129,6 +130,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       _bookings = next;
       _bookingsLoaded = true;
     });
+    _syncReminders();
     if (firstLoad) return;
 
     for (final b in next) {
@@ -161,6 +163,20 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             onTap: _openTrips,
           );
         }
+      } else if (b.driverArrived &&
+          !b.isCancelled &&
+          before != null &&
+          !before.driverArrived) {
+        // Driver pickup par pohanch gaya. App minimize ho to push (Worker)
+        // khud dikhata hai; dobara na dikhao.
+        if (_inForeground || !PushService.enabled) {
+          _notify(
+            BannerKind.booking,
+            '${b.driverName.isEmpty ? 'Your driver' : b.driverName} has arrived',
+            'Your driver is at the pickup point for ${b.route}. Please come out.',
+            onTap: _openTrips,
+          );
+        }
       } else if (b.isRefunded && before != null && !before.isRefunded) {
         _notify(
           BannerKind.booking,
@@ -179,10 +195,18 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
   }
 
+  /// Ride se 30 minute pehle reminder (phone par schedule)
+  void _syncReminders() {
+    final rides = _rides;
+    if (rides == null || !_bookingsLoaded) return;
+    ReminderService.sync(user: _user, bookings: _bookings, rides: rides);
+  }
+
   void _onRides(List<RidePool> next) {
     final old = _rides;
     final map = {for (final r in next) r.id: r};
     setState(() => _rides = map);
+    _syncReminders();
     if (_user.isDriver) return;
 
     final booked = _bookings

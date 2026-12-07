@@ -273,6 +273,11 @@ service cloud.firestore {
           && request.resource.data.rideId == resource.data.rideId
           && (request.resource.data.get('payStatus', 'unpaid') in ['unpaid', 'sent']
               || request.resource.data.get('payStatus', 'unpaid') == resource.data.get('payStatus', 'unpaid')))
+        // Driver: pickup par pohanch gaya (sirf ek dafa)
+        || (resource.data.driverId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['arrivedAt'])
+          && !('arrivedAt' in resource.data)
+          && resource.data.get('status', 'booked') == 'booked')
         // Driver: payment confirm ya refund
         || (resource.data.driverId == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payStatus', 'paidAt', 'refundedAt'])

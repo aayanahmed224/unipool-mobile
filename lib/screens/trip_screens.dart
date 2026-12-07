@@ -323,6 +323,11 @@ class _LiveLocationScreenState extends State<LiveLocationScreen> {
   LatLng? _me;
   String? _error;
   bool _followed = false;
+  late bool _arrived = widget.booking.driverArrived;
+  bool _arriving = false;
+
+  /// Pickup se itne km ke andar driver aa jaye to rider ko khud bata do
+  static const _arriveKm = 0.15;
 
   bool get _iAmDriver => widget.me.uid == widget.booking.driverId;
   String get _otherUid =>
@@ -361,6 +366,37 @@ class _LiveLocationScreenState extends State<LiveLocationScreen> {
   void _update(LatLng p) {
     setState(() => _me = p);
     LiveService.share(widget.booking.id, widget.me.uid, p).catchError((_) {});
+    final pickup = widget.ride?.start;
+    if (_iAmDriver &&
+        !_arrived &&
+        pickup != null &&
+        PlaceService.km(p, pickup) <= _arriveKm) {
+      _markArrived(auto: true);
+    }
+  }
+
+  Future<void> _markArrived({bool auto = false}) async {
+    if (_arrived || _arriving) return;
+    _arriving = true;
+    try {
+      await RideService.markArrived(widget.booking);
+      if (!mounted) return;
+      setState(() => _arrived = true);
+      final first = widget.booking.passengerName.split(' ').first;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            auto
+                ? 'You reached the pickup. $first has been told you are here.'
+                : '$first has been told you are here.',
+          ),
+        ),
+      );
+    } catch (_) {
+      // Dobara koshish agli location par
+    } finally {
+      _arriving = false;
+    }
   }
 
   @override
@@ -512,10 +548,32 @@ class _LiveLocationScreenState extends State<LiveLocationScreen> {
                         style: text.bodyMedium?.copyWith(fontSize: 13),
                       ),
                       const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: () => _fit(other),
-                        icon: const Icon(Icons.center_focus_strong),
-                        label: const Text('Show both'),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => _fit(other),
+                              icon: const Icon(Icons.center_focus_strong),
+                              label: const Text('Show both'),
+                            ),
+                          ),
+                          if (_iAmDriver) ...[
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: _arrived ? null : _markArrived,
+                                icon: Icon(
+                                  _arrived
+                                      ? Icons.check
+                                      : Icons.where_to_vote_outlined,
+                                ),
+                                label: Text(
+                                  _arrived ? 'Rider told' : "I'm here",
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   ),

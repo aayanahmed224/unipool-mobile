@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unipool/services/auth_service.dart';
 import 'package:unipool/services/contact_service.dart';
+import 'package:unipool/services/reminder_service.dart';
 import 'package:unipool/services/vehicle_service.dart';
 import 'package:unipool/user_data.dart';
 import 'package:unipool/widgets/booking_card.dart';
@@ -140,21 +141,33 @@ void main() {
 
     test('upcoming', () {
       expect(
-        tripState(booking(departAt: future), ride(departAt: future), ridesLoaded: true),
+        tripState(
+          booking(departAt: future),
+          ride(departAt: future),
+          ridesLoaded: true,
+        ),
         TripState.upcoming,
       );
     });
 
     test('past ride goes to history', () {
       expect(
-        tripState(booking(departAt: past), ride(departAt: past), ridesLoaded: true),
+        tripState(
+          booking(departAt: past),
+          ride(departAt: past),
+          ridesLoaded: true,
+        ),
         TripState.past,
       );
     });
 
     test('rider cancelled', () {
       expect(
-        tripState(booking(status: 'cancelled'), ride(departAt: future), ridesLoaded: true),
+        tripState(
+          booking(status: 'cancelled'),
+          ride(departAt: future),
+          ridesLoaded: true,
+        ),
         TripState.cancelled,
       );
     });
@@ -171,7 +184,10 @@ void main() {
     });
 
     test('old deleted ride counts as cancelled', () {
-      expect(tripState(booking(), null, ridesLoaded: true), TripState.cancelled);
+      expect(
+        tripState(booking(), null, ridesLoaded: true),
+        TripState.cancelled,
+      );
     });
   });
 
@@ -185,8 +201,11 @@ void main() {
     });
 
     test('new booking keeps its own data', () {
-      final b = booking(driverName: 'Bilal', price: 200, departAt: DateTime(2026))
-          .fillFrom(ride());
+      final b = booking(
+        driverName: 'Bilal',
+        price: 200,
+        departAt: DateTime(2026),
+      ).fillFrom(ride());
       expect(b.driverName, 'Bilal');
       expect(b.price, 200);
     });
@@ -270,10 +289,22 @@ void main() {
     });
 
     test('profile bike / car from the old vehicle field', () {
-      final u = AppUser(uid: 'u', name: 'A', email: 'a@b.com', isDriver: true, vehicle: 'Honda CG 125');
+      final u = AppUser(
+        uid: 'u',
+        name: 'A',
+        email: 'a@b.com',
+        isDriver: true,
+        vehicle: 'Honda CG 125',
+      );
       expect(u.myBike, 'Honda CG 125');
       expect(u.myCar, '');
-      final c = AppUser(uid: 'u', name: 'A', email: 'a@b.com', isDriver: true, car: 'Suzuki Cultus');
+      final c = AppUser(
+        uid: 'u',
+        name: 'A',
+        email: 'a@b.com',
+        isDriver: true,
+        car: 'Suzuki Cultus',
+      );
       expect(c.myCar, 'Suzuki Cultus');
       expect(c.hasVehicle, isTrue);
     });
@@ -291,5 +322,93 @@ void main() {
       expect(VehicleService.normalizePlate('12345'), isNull);
       expect(VehicleService.normalizePlate('ABCDE-1'), isNull);
     });
+  });
+
+  group('Ride reminder', () {
+    final now = DateTime(2026, 12, 7, 7, 0);
+    final rider = AppUser(
+      uid: 'p1',
+      name: 'Sara',
+      email: 's@b.com',
+      isDriver: false,
+    );
+    final driver = AppUser(
+      uid: 'd1',
+      name: 'Ali',
+      email: 'a@b.com',
+      isDriver: true,
+    );
+
+    test('rider gets one 30 minutes before the ride', () {
+      final at = DateTime(2026, 12, 7, 8, 0);
+      final r = ReminderService.plan(
+        user: rider,
+        bookings: [booking(departAt: at, driverName: 'Ali Khan')],
+        rides: {'r1': ride(departAt: at)},
+        now: now,
+      );
+      expect(r.length, 1);
+      expect(r.first.at, DateTime(2026, 12, 7, 7, 30));
+      expect(r.first.body, contains('Ali Khan'));
+    });
+
+    test('no reminder for cancelled or too-soon rides', () {
+      final soon = DateTime(2026, 12, 7, 7, 20);
+      final later = DateTime(2026, 12, 7, 9, 0);
+      expect(
+        ReminderService.plan(
+          user: rider,
+          bookings: [booking(departAt: soon)],
+          rides: {'r1': ride(departAt: soon)},
+          now: now,
+        ),
+        isEmpty,
+      );
+      expect(
+        ReminderService.plan(
+          user: rider,
+          bookings: [booking(departAt: later, status: 'cancelled')],
+          rides: {'r1': ride(departAt: later)},
+          now: now,
+        ),
+        isEmpty,
+      );
+      expect(
+        ReminderService.plan(
+          user: rider,
+          bookings: [booking(departAt: later)],
+          rides: {'r1': ride(departAt: later, status: 'cancelled')},
+          now: now,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('driver gets one for their own ride with the rider count', () {
+      final at = DateTime(2026, 12, 7, 8, 0);
+      final r = ReminderService.plan(
+        user: driver,
+        bookings: [booking(departAt: at)],
+        rides: {'r1': ride(departAt: at)},
+        now: now,
+      );
+      expect(r.length, 1);
+      expect(r.first.body, contains('1 rider booked'));
+    });
+  });
+
+  test('booking knows when the driver has arrived', () {
+    expect(booking().driverArrived, isFalse);
+    final b = Booking(
+      id: 'x',
+      rideId: 'r',
+      driverId: 'd',
+      passengerId: 'p',
+      passengerName: 'S',
+      route: '',
+      time: '',
+      arrivedAt: DateTime(2026),
+    );
+    expect(b.driverArrived, isTrue);
   });
 }

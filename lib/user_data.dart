@@ -342,6 +342,9 @@ class Booking {
   final DateTime? paidAt;
   final DateTime? refundedAt;
 
+  /// Driver pickup par pohanch gaya (inDrive jaisa "I'm here")
+  final DateTime? arrivedAt;
+
   Booking({
     required this.id,
     required this.rideId,
@@ -362,7 +365,10 @@ class Booking {
     this.payStatus = 'unpaid',
     this.paidAt,
     this.refundedAt,
+    this.arrivedAt,
   });
+
+  bool get driverArrived => arrivedAt != null;
 
   bool get isCancelled => status == 'cancelled';
   bool get isPaid => payStatus == 'paid';
@@ -396,6 +402,7 @@ class Booking {
       payStatus: payStatus,
       paidAt: paidAt,
       refundedAt: refundedAt,
+      arrivedAt: arrivedAt,
     );
   }
 
@@ -431,6 +438,7 @@ class Booking {
       payStatus: data['payStatus'] as String? ?? 'unpaid',
       paidAt: (data['paidAt'] as Timestamp?)?.toDate(),
       refundedAt: (data['refundedAt'] as Timestamp?)?.toDate(),
+      arrivedAt: (data['arrivedAt'] as Timestamp?)?.toDate(),
     );
   }
 }

@@ -216,6 +216,16 @@ class RideService {
     unawaited(PushService.notify('payment', {'bookingId': b.id}));
   }
 
+  /// Driver: "main pickup par pohanch gaya" -> rider ko push (inDrive jaisa).
+  /// Ek booking par sirf ek dafa.
+  static Future<void> markArrived(Booking b) async {
+    if (b.driverArrived) return;
+    await _bookings.doc(b.id).update({
+      'arrivedAt': FieldValue.serverTimestamp(),
+    });
+    unawaited(PushService.notify('arrived', {'bookingId': b.id}));
+  }
+
   /// Driver: "paise mil gaye" (rider ko receipt ka push)
   static Future<void> confirmPayment(Booking b) async {
     await _bookings.doc(b.id).update({

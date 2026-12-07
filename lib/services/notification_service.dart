@@ -4,6 +4,8 @@ import 'dart:ui' show Color;
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 
 /// Phone ki notification bar mein notifications (bina server ke), aur
 /// notification par tap ka rasta ([NotificationRouter]).
@@ -23,6 +25,8 @@ class NotificationService {
   /// dikh sakta).
   static Future<void> init({bool askPermission = true}) async {
     if (_ready) return;
+    // Reminder ka waqt asal lamha (UTC) hai, isliye local zone ki zaroorat nahi
+    tzdata.initializeTimeZones();
     await _plugin.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('ic_stat_unipool'),
@@ -45,6 +49,58 @@ class NotificationService {
     if (launch?.didNotificationLaunchApp ?? false) {
       NotificationRouter.fromPayload(launch!.notificationResponse?.payload);
     }
+  }
+
+  static NotificationDetails _details(String body) => NotificationDetails(
+    android: AndroidNotificationDetails(
+      _channel.id,
+      _channel.name,
+      channelDescription: _channel.description,
+      importance: Importance.high,
+      priority: Priority.high,
+      icon: 'ic_stat_unipool',
+      color: const Color(0xFF0F5132),
+      styleInformation: BigTextStyleInformation(body),
+    ),
+    iOS: const DarwinNotificationDetails(),
+  );
+
+  /// Ride reminder ki ids (100000 se upar, aam notifications se alag)
+  static int reminderId(String key) =>
+      100000 + (key.hashCode & 0x7fffffff) % 900000000;
+
+  /// [when] par phone khud notification dikhaye (app band ho tab bhi).
+  static Future<void> schedule(
+    int id,
+    DateTime when,
+    String title,
+    String body, {
+    Map<String, String> data = const {},
+  }) async {
+    if (!_ready) return;
+    await _plugin.zonedSchedule(
+      id: id,
+      scheduledDate: tz.TZDateTime.from(when.toUtc(), tz.UTC),
+      notificationDetails: _details(body),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      title: title,
+      body: body,
+      payload: jsonEncode({...data, 'reminder': '1'}),
+    );
+  }
+
+  /// Pehle se lagaye hue ride reminders: id -> payload
+  static Future<Set<int>> scheduledReminderIds() async {
+    if (!_ready) return {};
+    final list = await _plugin.pendingNotificationRequests();
+    return {
+      for (final p in list)
+        if ((p.payload ?? '').contains('"reminder":"1"')) p.id,
+    };
+  }
+
+  static Future<void> cancel(int id) async {
+    if (_ready) await _plugin.cancel(id: id);
   }
 
   /// [data] tap par kaam aata hai, e.g. {'type': 'chat', 'bookingId': ...}

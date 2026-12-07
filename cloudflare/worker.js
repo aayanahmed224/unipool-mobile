@@ -12,6 +12,7 @@
 //   { "type": "riderCancel", "bookingId": "..." }              -> driver
 //   { "type": "chat", "bookingId": "...", "messageId": "..." } -> other person
 //   { "type": "payment", "bookingId": "..." }                  -> other person
+//   { "type": "arrived", "bookingId": "..." }                  -> rider
 //
 // Settings (Cloudflare dashboard > Worker > Settings > Variables and Secrets):
 //   PROJECT_ID               plain text, e.g. unipool-f3fa8
@@ -160,6 +161,22 @@ async function handle(body, callerUid, projectId, access) {
       });
     }
     throw httpError(403, 'nothing to send');
+  }
+
+  if (body.type === 'arrived') {
+    // Driver reached the pickup point -> tell the rider (like inDrive)
+    const b = await db.get(`bookings/${body.bookingId}`);
+    if (!b) throw httpError(404, 'booking not found');
+    if (b.driverId !== callerUid) throw httpError(403, 'not your booking');
+    if (!b.arrivedAt || b.status === 'cancelled') throw httpError(403, 'nothing to send');
+    const ride = b.rideId ? await db.get(`rides/${b.rideId}`) : null;
+    const car = ride && ride.vehicle
+      ? ` ${ride.vehicle}${ride.vehiclePlate ? ` (${ride.vehiclePlate})` : ''}.` : '';
+    return sendAll(projectId, access, await db.tokensOf(b.passengerId), {
+      title: `${b.driverName || 'Your driver'} has arrived`,
+      body: `Your driver is at the pickup point for ${b.route || 'your ride'}.${car} Please come out.`,
+      data: { type: 'arrived', bookingId: body.bookingId },
+    });
   }
 
   throw httpError(400, 'unknown type');

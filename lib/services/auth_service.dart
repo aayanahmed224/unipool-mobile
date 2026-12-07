@@ -5,6 +5,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../config.dart';
 import '../user_data.dart';
 import 'contact_service.dart';
+import 'reminder_service.dart';
 
 /// Firebase Authentication + users/{uid} profile documents.
 class AuthService {
@@ -235,6 +236,7 @@ class AuthService {
   }
 
   static Future<void> signOut() async {
+    await ReminderService.clear();
     // Agli dafa Google account dobara chun sakein
     if (_googleReady) await GoogleSignIn.instance.signOut().catchError((_) {});
     await _auth.signOut();
